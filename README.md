@@ -1,4 +1,4 @@
-# Publiceren naar ArcGIS Enterprise met Python
+# Scripts voor ArcGIS Enterprise (publiceren en relaties)
 
 Scripts om een kaart uit ArcGIS Pro te publiceren als **map image-service** op een federated ArcGIS Server, en die veilig te **overschrijven**. Er staan geen organisatie-specifieke namen in. De echte waarden vul je zelf in, in de werkomgeving.
 
@@ -11,10 +11,11 @@ Gemaakt voor ArcGIS Pro 3.3, ArcGIS API for Python 2.3 en Python 3.11.
 | Bestand | Status | Gebruik |
 |---|---|---|
 | **`publiceren_cellen.md`** | **Getest in een echte omgeving** | De standaard. Kopieer de cellen van stap 0 tot en met 4 in een nieuw Pro-notebook en vul stap 0 in |
+| **`relaties_cellen.md`** | Getest met een nagebootste portal | Overzicht van wat wat gebruikt (app → web map → service → laag), met kapotte verwijzingen en verwijzingen naar een andere omgeving. Maakt een HTML-pagina en JSON. Leest alleen |
 | `kladblok.md` | – | Tijdelijke stukjes tekst en code om te kopiëren |
 | `bibliotheek/` | Alleen getest met een nagebootste omgeving | Dezelfde werkwijze als losse functies (`.py`) met een instellingenbestand. Voor later, als meerdere mensen of projecten het gebruiken |
 
-## Werkwijze (publiceren_cellen.md)
+## Werkwijze publiceren (publiceren_cellen.md)
 
 1. **Stap 0:** vul de instellingen in. `ITEM_ID` laat je leeg voor een nieuwe publicatie, en vul je in om te overschrijven.
 2. **Stap 1:** laadt de functies.
