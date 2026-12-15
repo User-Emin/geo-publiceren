@@ -1,0 +1,11 @@
+# Echte instellingen blijven lokaal (bevatten interne namen)
+instellingen_*.json
+!instellingen_voorbeeld.json
+
+# Pakketten, registratie en notebook-uitvoer
+publiceren/
+*.sd
+*.sddraft
+*.csv
+.ipynb_checkpoints/
+__pycache__/

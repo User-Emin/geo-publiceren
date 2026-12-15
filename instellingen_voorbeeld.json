@@ -1,0 +1,16 @@
+{
+  "omgeving": "TEST",
+  "portal_host": "portal.voorbeeld.nl",
+  "account": "publicatie_account",
+  "naam": "TEST_dataset",
+  "kaart": "Map",
+  "server": "https://portal.voorbeeld.nl/server",
+  "servermap": "test",
+  "portalmap": "Publicatie test",
+  "samenvatting": "Testpublicatie",
+  "tags": "test, demo",
+  "item_id": "",
+  "tabellen": {
+    "naam_van_tabel_in_kaart": ""
+  }
+}
