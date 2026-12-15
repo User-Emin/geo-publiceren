@@ -155,7 +155,15 @@ def maak_pakket(overschrijven):
     print(f"Feature access in pakket: {'AAN' if aan else 'uit'}" + (f" | rechten: {rechten}" if aan else ""))
     if aan != FEATURE_ACCESS:
         raise RuntimeError("STOP: feature access in het pakket wijkt af van de instelling")
-    arcpy.server.StageService(str(sddraft), str(sd))
+    try:
+        arcpy.server.StageService(str(sddraft), str(sd))
+    except arcpy.ExecuteError:
+        fout = arcpy.GetMessages(2)
+        if FEATURE_ACCESS and "00232" in fout:
+            raise RuntimeError("STOP: feature access vereist data uit een database die geregistreerd "
+                               "is bij de server. Lokale data kan alleen zonder feature access "
+                               "(of als hosted feature layer). Er is niets geüpload.") from None
+        raise
     waarschuwingen = arcpy.GetMessages(1)
     if waarschuwingen:
         print("Waarschuwingen bij het maken van het pakket:\n" + waarschuwingen)

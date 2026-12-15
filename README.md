@@ -29,7 +29,7 @@ Elk pakket wordt met tijdstempel bewaard in `publiceren/archief`. Elke upload ko
 - Elke kaart met **tabellen en/of lagen met geometrie**, uit een file geodatabase of een enterprise geodatabase (SDE).
 - **Nieuw publiceren**, met een stop als de titel al bestaat.
 - **Overschrijven** met behoud van item-ID, waarbij het pakket als *vervanging* wordt gemaakt.
-- **Feature access** (optioneel): een feature layer naast de map image, standaard alleen `Query` (lezen). Getest met een nagebootste omgeving; in de echte omgeving eerst in de proefstand testen.
+- **Feature access** (optioneel): een feature layer naast de map image, standaard alleen `Query` (lezen). Vereist data uit een **bij de server geregistreerde database**: bij lokale of niet-geregistreerde data weigert de controle het pakket (fout 00232) en wordt er niets geüpload.
 - **Gegevensbron:** geregistreerde data wordt **verwezen**, en niet-geregistreerde data wordt **gekopieerd** naar de server (`copyDataToServer = False`).
 
 ## Nog niet (vervolgstappen)
