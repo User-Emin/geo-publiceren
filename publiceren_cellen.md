@@ -11,7 +11,7 @@ Kopieer een blok met het kopieer-icoon rechtsboven in het blok.
 
 ```text
 ## 0 – Instellingen
-Pas alleen deze cel aan. Altijd eerst draaien, ook na heropenen. ITEM_ID leeg = nieuwe publicatie; ingevuld = overschrijven. FEATURE_ACCESS = True voegt een feature layer toe (standaard alleen Query = lezen).
+Pas alleen deze cel aan. Altijd eerst draaien, ook na heropenen. ITEM_ID leeg = nieuwe publicatie; ingevuld = overschrijven. FEATURE_ACCESS = True voegt een feature layer toe (standaard alleen Query = lezen). Let op: werkt alleen met data uit een database die geregistreerd is bij de server; met lokale data stopt stap 3 en wordt er niets geüpload.
 ```
 
 ## Stap 0 – code
