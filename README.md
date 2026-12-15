@@ -1,67 +1,44 @@
 # Publiceren naar ArcGIS Enterprise met Python
 
-Algemene scripts om een kaart uit ArcGIS Pro te publiceren als **map image-service** op een federated ArcGIS Server, en die veilig te **overschrijven** of **terug te zetten**. Er staan geen organisatie-specifieke namen in: alle waarden komen uit een instellingenbestand dat lokaal blijft.
+Scripts om een kaart uit ArcGIS Pro te publiceren als **map image-service** op een federated ArcGIS Server, en die veilig te **overschrijven**. Er staan geen organisatie-specifieke namen in. De echte waarden vul je zelf in, in de werkomgeving.
 
 Gemaakt voor ArcGIS Pro 3.3, ArcGIS API for Python 2.3 en Python 3.11.
 
-## Bestanden
+> Deze repository is openbaar. Zet hier nooit servernamen, accounts, item-ID's, wachtwoorden of data, ook niet tijdelijk. Alles blijft zichtbaar in de geschiedenis.
 
-| Bestand | Wat |
+## Wat gebruik je
+
+| Bestand | Status | Gebruik |
+|---|---|---|
+| **`publiceren_cellen.md`** | **Getest in een echte omgeving** | De standaard. Kopieer de cellen van stap 0 tot en met 4 in een nieuw Pro-notebook en vul stap 0 in |
+| `kladblok.md` | – | Tijdelijke stukjes tekst en code om te kopiëren |
+| `bibliotheek/` | Alleen getest met een nagebootste omgeving | Dezelfde werkwijze als losse functies (`.py`) met een instellingenbestand. Voor later, als meerdere mensen of projecten het gebruiken |
+
+## Werkwijze (publiceren_cellen.md)
+
+1. **Stap 0:** vul de instellingen in. `ITEM_ID` laat je leeg voor een nieuwe publicatie, en vul je in om te overschrijven.
+2. **Stap 1:** laadt de functies.
+3. **Stap 2:** controleert portal en account, en geeft advies: nieuw of overschrijven.
+4. **Stap 3:** maakt altijd eerst het pakket lokaal. Uploadt alleen bij `UITVOEREN = True`.
+5. **Stap 4:** nacontrole van item, toegang en aantallen online tegen lokaal.
+
+Elk pakket wordt met tijdstempel bewaard in `publiceren/archief`. Elke upload komt in `publiceren/registratie.csv`. Er wordt nooit iets verwijderd.
+
+## Wat het nu kan
+
+- Elke kaart met **tabellen en/of lagen met geometrie**, uit een file geodatabase of een enterprise geodatabase (SDE).
+- **Nieuw publiceren**, met een stop als de titel al bestaat.
+- **Overschrijven** met behoud van item-ID, waarbij het pakket als *vervanging* wordt gemaakt.
+- **Gegevensbron:** geregistreerde data wordt **verwezen**, en niet-geregistreerde data wordt **gekopieerd** naar de server (`copyDataToServer = False`).
+
+## Nog niet (vervolgstappen)
+
+| Onderdeel | Toelichting |
 |---|---|
-| `geo_basis.py` | Algemene bouwstenen: instellingen laden, verbinden en controleren, items zoeken, backup, tellen, registratie |
-| `geo_publiceren.py` | Advies, pakket maken, publiceren of overschrijven, nacontrole, terugzetten |
-| `publiceren_sjabloon.ipynb` | Notebook dat de functies stap voor stap gebruikt |
-| `instellingen_voorbeeld.json` | Voorbeeld van de instellingen (zonder echte waarden) |
-
-## Eerste keer instellen
-
-1. Zet `geo_basis.py`, `geo_publiceren.py` en `publiceren_sjabloon.ipynb` in de projectmap van je ArcGIS Pro-project (de map met het `.aprx`).
-2. Kopieer `instellingen_voorbeeld.json` naar `instellingen_<OMGEVING>.json`, bijvoorbeeld `instellingen_TEST.json`, en vul de echte waarden in.
-3. Zet de lagen en tabellen die je wilt publiceren in de kaart die je bij `kaart` noemt.
-4. Zet in de kaarteigenschappen **Allow assignment of unique numeric IDs for sharing web layers** aan.
-5. Open `publiceren_sjabloon.ipynb` in Pro en draai de cellen van boven naar beneden.
-
-## Instellingen
-
-| Sleutel | Betekenis |
-|---|---|
-| `omgeving` | Naam van de omgeving, komt in de registratie |
-| `portal_host` | Hostnaam van de portal; het script stopt bij een andere portal |
-| `account` | Account dat moet zijn aangemeld; het script stopt bij een ander account |
-| `naam` | Titel van het item en naam van de service |
-| `kaart` | Naam van de kaart in het Pro-project |
-| `server` | URL van de federated server |
-| `servermap` | Map op de server (komt in de service-URL) |
-| `portalmap` | Map in de portal-inhoud van het account |
-| `samenvatting`, `tags` | Metadata van het item |
-| `item_id` | Leeg bij een nieuwe publicatie; daarna het ID invullen voor overschrijven en nacontrole |
-| `tabellen` | Voor de nacontrole: naam in de service → lokaal pad. Leeg pad = zelfde naam in de standaard-geodatabase |
-
-## Veiligheid
-
-- Elke cel die iets verandert, staat standaard op `UITVOEREN = False`. Dan wordt alleen lokaal een pakket gemaakt.
-- `publiceer(..., "nieuw")` stopt als de titel al bestaat, bij welke eigenaar dan ook.
-- `publiceer(..., "overschrijven")` werkt alleen op het item uit `item_id`, van het juiste account en met de juiste titel. Het item-ID blijft gelijk.
-- Elk pakket wordt met tijdstempel bewaard in `publiceren/archief` en nooit overschreven.
-- `terugzetten()` accepteert alleen pakketten van het type *vervanging*.
-- Elke upload komt in `publiceren/registratie.csv`.
-- Er wordt nooit iets verwijderd.
-- Wis de notebook-uitvoer voordat je het notebook deelt.
-
-## Getest en nog te controleren
-
-Getest met een nagebootste ArcGIS-omgeving: nieuw publiceren, de naamcontrole, overschrijven met behoud van item-ID, de nacontrole, het archief, terugzetten en de registratie. De werkwijze zelf is ook in een echte omgeving getest met losse notebookcellen.
-
-Nog te controleren bij het eerste echte gebruik:
-- Bij overschrijven moet `maak_pakket` als type **vervanging** tonen.
-- Het aanmaken van de portalmap en het verplaatsen van het item. Lukt dat niet, dan geeft het script een melding en blijft het item in de hoofdmap.
-- De nacontrole met lagen die geometrie hebben (tot nu toe getest met een tabel).
-
-## Ophalen in een omgeving zonder git
-
-1. Open deze repository in de browser van je werkomgeving.
-2. Klik op een bestand en kies **Download raw file**.
-3. Zet `geo_basis.py`, `geo_publiceren.py` en `publiceren_sjabloon.ipynb` in de projectmap.
-4. Maak daar zelf `instellingen_<OMGEVING>.json` aan. Echte instellingen komen **nooit** in deze repository; `.gitignore` houdt ze buiten.
-
-Bij een nieuwe versie vervang je alleen de `.py`-bestanden. Je instellingen en archief blijven staan.
+| Feature access (feature layer naast de map image) | Aanzetten via de XML van het `.sddraft`. Pas bouwen als het nodig is |
+| Hosted feature layer of hosted table | Andere route: `HOSTING_SERVER` met `FEATURE`. De data wordt een kopie in de portal |
+| Terugzetten naar een vorige versie | Kan met elk gearchiveerd pakket van het type *vervanging*. Een cel volgt |
+| Nacontrole per laag | Vergelijkt nu één tabel (`TABEL`). Bij meerdere lagen moet het per laag |
+| Portalmap aanmaken of item verplaatsen | Het item komt nu in de hoofdmap als de portalmap nog niet bestaat |
+| Instellingen per omgeving (JSON) | Voor OTAP, zodat dezelfde code naar meerdere omgevingen kan |
+| Tabellen lezen en bewerken in de database | Met `arcpy.da` in een edit sessie, met proefstand en backup |
