@@ -29,13 +29,13 @@ Elk pakket wordt met tijdstempel bewaard in `publiceren/archief`. Elke upload ko
 - Elke kaart met **tabellen en/of lagen met geometrie**, uit een file geodatabase of een enterprise geodatabase (SDE).
 - **Nieuw publiceren**, met een stop als de titel al bestaat.
 - **Overschrijven** met behoud van item-ID, waarbij het pakket als *vervanging* wordt gemaakt.
+- **Feature access** (optioneel): een feature layer naast de map image, standaard alleen `Query` (lezen). Getest met een nagebootste omgeving; in de echte omgeving eerst in de proefstand testen.
 - **Gegevensbron:** geregistreerde data wordt **verwezen**, en niet-geregistreerde data wordt **gekopieerd** naar de server (`copyDataToServer = False`).
 
 ## Nog niet (vervolgstappen)
 
 | Onderdeel | Toelichting |
 |---|---|
-| Feature access (feature layer naast de map image) | Aanzetten via de XML van het `.sddraft`. Pas bouwen als het nodig is |
 | Hosted feature layer of hosted table | Andere route: `HOSTING_SERVER` met `FEATURE`. De data wordt een kopie in de portal |
 | Terugzetten naar een vorige versie | Kan met elk gearchiveerd pakket van het type *vervanging*. Een cel volgt |
 | Nacontrole per laag | Vergelijkt nu één tabel (`TABEL`). Bij meerdere lagen moet het per laag |

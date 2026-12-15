@@ -11,7 +11,7 @@ Kopieer een blok met het kopieer-icoon rechtsboven in het blok.
 
 ```text
 ## 0 – Instellingen
-Pas alleen deze cel aan. Altijd eerst draaien, ook na heropenen. ITEM_ID leeg = nieuwe publicatie; ingevuld = overschrijven.
+Pas alleen deze cel aan. Altijd eerst draaien, ook na heropenen. ITEM_ID leeg = nieuwe publicatie; ingevuld = overschrijven. FEATURE_ACCESS = True voegt een feature layer toe (standaard alleen Query = lezen).
 ```
 
 ## Stap 0 – code
@@ -28,7 +28,10 @@ SERVER     = "https://[PORTAL-HOSTNAAM]/[SERVERPAD]"
 SERVERMAP  = "[SERVERMAP]"
 PORTALMAP  = "[PORTALMAP]"
 ITEM_ID    = ""
-print("Instellingen geladen:", OMGEVING, "|", NAAM, "|", SERVER, "|", SERVERMAP)
+FEATURE_ACCESS = False      # True = ook een feature layer naast de map image
+FEATURE_RECHTEN = "Query"   # "Query" = alleen lezen. Bewerken pas na akkoord.
+print("Instellingen geladen:", OMGEVING, "|", NAAM, "|", SERVER, "|", SERVERMAP,
+      "| feature access:", FEATURE_ACCESS, FEATURE_RECHTEN if FEATURE_ACCESS else "")
 ```
 
 ---
@@ -44,6 +47,7 @@ Niet aanpassen. Definieert de controles, het pakket maken, uploaden en registrer
 
 ```python
 import arcpy, csv
+import xml.dom.minidom as DOM
 from pathlib import Path
 from datetime import datetime
 from urllib.parse import urlparse
@@ -70,6 +74,55 @@ def zoek_titel(gis, eigenaar=None):
     return [i for i in gis.content.search(query=q, max_items=1000)
             if i.title == NAAM and (eigenaar is None or i.owner == eigenaar)]
 
+TOEGESTANE_RECHTEN = {"Query", "Create", "Update", "Delete", "Editing", "Uploads", "Sync", "Extract"}
+
+def _extensie(doc, naam):
+    for t in doc.getElementsByTagName("TypeName"):
+        if t.firstChild is not None and t.firstChild.data == naam:
+            return t.parentNode
+    return None
+
+def _kind(el, tag):
+    return next((c for c in el.childNodes if c.nodeType == 1 and c.tagName == tag), None)
+
+def _rechten_el(ext):
+    for k in ext.getElementsByTagName("Key"):
+        if k.firstChild is not None and k.firstChild.data == "WebCapabilities":
+            v = k.nextSibling
+            while v is not None and v.nodeType != 1:
+                v = v.nextSibling
+            return v
+    return None
+
+def _zet_tekst(doc, el, tekst):
+    if el.firstChild is not None:
+        el.firstChild.data = tekst
+    else:
+        el.appendChild(doc.createTextNode(tekst))
+
+def lees_feature_access(sddraft):
+    doc = DOM.parse(str(sddraft))
+    ext = _extensie(doc, "FeatureServer")
+    if ext is None:
+        return False, ""
+    aan = _kind(ext, "Enabled")
+    rechten = _rechten_el(ext)
+    return ((aan is not None and aan.firstChild is not None and aan.firstChild.data == "true"),
+            (rechten.firstChild.data if rechten is not None and rechten.firstChild is not None else ""))
+
+def zet_feature_access(sddraft, rechten):
+    onbekend = {r.strip() for r in rechten.split(",")} - TOEGESTANE_RECHTEN
+    if onbekend:
+        raise RuntimeError(f"STOP: onbekende rechten: {onbekend}")
+    doc = DOM.parse(str(sddraft))
+    ext = _extensie(doc, "FeatureServer")
+    if ext is None or _kind(ext, "Enabled") is None or _rechten_el(ext) is None:
+        raise RuntimeError("STOP: FeatureServer-instellingen niet gevonden in het .sddraft")
+    _zet_tekst(doc, _kind(ext, "Enabled"), "true")
+    _zet_tekst(doc, _rechten_el(ext), rechten)
+    with open(sddraft, "w", encoding="utf-8") as f:
+        doc.writexml(f)
+
 def pakkettype(sddraft):
     t = Path(sddraft).read_text(encoding="utf-8", errors="ignore") if Path(sddraft).is_file() else ""
     if "esriServiceDefinitionType_Replacement" in t: return "vervanging"
@@ -94,7 +147,18 @@ def maak_pakket(overschrijven):
         stam, n = f"{basis}_{n}", n + 1
     sddraft, sd = ARCHIEF / f"{stam}.sddraft", ARCHIEF / f"{stam}.sd"
     d.exportToSDDraft(str(sddraft))
+    if FEATURE_ACCESS:
+        zet_feature_access(sddraft, FEATURE_RECHTEN)
+        if FEATURE_RECHTEN != "Query":
+            print(f"LET OP: rechten {FEATURE_RECHTEN} - bewerken via de portal wordt mogelijk")
+    aan, rechten = lees_feature_access(sddraft)
+    print(f"Feature access in pakket: {'AAN' if aan else 'uit'}" + (f" | rechten: {rechten}" if aan else ""))
+    if aan != FEATURE_ACCESS:
+        raise RuntimeError("STOP: feature access in het pakket wijkt af van de instelling")
     arcpy.server.StageService(str(sddraft), str(sd))
+    waarschuwingen = arcpy.GetMessages(1)
+    if waarschuwingen:
+        print("Waarschuwingen bij het maken van het pakket:\n" + waarschuwingen)
     print(f"Pakket: {sd.name} | type: {pakkettype(sddraft)}")
     return sd
 
@@ -131,14 +195,19 @@ print(f"Verbonden: {gis.url} | {me.username} | {me.role}")
 print("Publish-rechten:", [p for p in me.privileges if "publish" in p])
 
 eigen = zoek_titel(gis, ACCOUNT)
+map_items = [i for i in eigen if i.type == "Map Service"]
+feature_items = [i for i in eigen if i.type == "Feature Service"]
+overig = [i for i in eigen if i.type not in ("Map Service", "Feature Service")]
 anderen = [i for i in zoek_titel(gis) if i.owner != ACCOUNT]
 for i in anderen:
     print(f"LET OP: zelfde titel bij andere eigenaar: {i.id} | {i.owner}")
+for i in feature_items:
+    print(f"Bijbehorende feature layer: {i.id} | toegang: {i.access}")
 if not eigen and not anderen:
     print("Advies: NIEUW publiceren (ITEM_ID leeg laten).")
-elif len(eigen) == 1 and not anderen:
-    print(f"Advies: OVERSCHRIJVEN. Bestaand item: {eigen[0].id}")
-    if ITEM_ID != eigen[0].id:
+elif len(map_items) == 1 and len(feature_items) <= 1 and not overig and not anderen:
+    print(f"Advies: OVERSCHRIJVEN. Bestaand item: {map_items[0].id}")
+    if ITEM_ID != map_items[0].id:
         print("Zet dit ID als ITEM_ID in stap 0.")
 else:
     print("Advies: STOP - titel komt meerdere keren voor. Overleg eerst.")
@@ -180,7 +249,7 @@ else:
         item = gis.content.get(ITEM_ID)
         print("Zelfde item-ID:", item.id == ITEM_ID)
     else:
-        gevonden = zoek_titel(gis, ACCOUNT)
+        gevonden = [i for i in zoek_titel(gis, ACCOUNT) if i.type == "Map Service"]
         item = gevonden[0] if gevonden else None
         print("Nieuw item-ID:", item.id if item else "nog niet gevonden",
               "<- zet dit als ITEM_ID in stap 0")
@@ -195,7 +264,7 @@ else:
 
 ```text
 ## 4 – Nacontrole (leest alleen)
-Controleert item, toegang en het aantal rijen online tegen lokaal.
+Controleert item, toegang en het aantal rijen online tegen lokaal. Bij feature access ook de rechten en de toegang van de feature layer.
 ```
 
 ## Stap 4 – code
@@ -219,5 +288,20 @@ for o in list(mil.layers or []) + list(mil.tables or []):
     online = o.query(where="1=1", return_count_only=True)
     status = ("GELIJK" if online == lokaal else "VERSCHIL") if o.properties.name == TABEL else "-"
     print(f"{o.properties.name}: online={online}, lokaal={lokaal if status != '-' else '-'}, {status}")
+fs_items = [i for i in zoek_titel(gis, ACCOUNT) if i.type == "Feature Service"]
+if FEATURE_ACCESS:
+    from arcgis.features import FeatureLayerCollection
+    fs_url = item.url.replace("/MapServer", "/FeatureServer")
+    flc = FeatureLayerCollection(fs_url, gis)
+    online_rechten = {r.strip() for r in flc.properties.capabilities.split(",")}
+    verwacht = {r.strip() for r in FEATURE_RECHTEN.split(",")}
+    print(f"FeatureServer: {fs_url}")
+    print(f"Rechten online: {flc.properties.capabilities} ->",
+          "OK" if online_rechten == verwacht else f"AFWIJKING (verwacht {FEATURE_RECHTEN})")
+    for i in fs_items:
+        print(f"Feature layer-item: {i.id} | toegang: {i.access}",
+              "" if i.access == item.access else "<- LET OP: andere toegang dan de map image")
+elif fs_items:
+    print("LET OP: er staat nog een feature layer-item:", [i.id for i in fs_items])
 print("Nacontrole afgerond. Geen wijzigingen uitgevoerd.")
 ```
