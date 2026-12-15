@@ -326,15 +326,18 @@ for n in nodes.values():
     n["val"] = 1 + (data_gebruik[n["id"]] if n["group"] in ("laag", "tabel") else gebruikt[n["id"]])
 
 if FOCUS:
-    buren = {}
+    omlaag, omhoog = {}, {}
     for (s, t) in links:
-        buren.setdefault(s, set()).add(t)
-        buren.setdefault(t, set()).add(s)
+        omlaag.setdefault(s, set()).add(t)
+        omhoog.setdefault(t, set()).add(s)
+    def bereik(start, buren):
+        gezien, rand = set(start), set(start)
+        while rand:
+            rand = {b for i in rand for b in buren.get(i, ())} - gezien
+            gezien |= rand
+        return gezien
     start = {i for i, n in nodes.items() if FOCUS.lower() in str(n["name"]).lower()}
-    houden, rand = set(start), set(start)
-    while rand:
-        rand = {b for i in rand for b in buren.get(i, ())} - houden
-        houden |= rand
+    houden = bereik(start, omlaag) | bereik(start, omhoog)   # wat het gebruikt + wie het gebruikt
     nodes = {i: n for i, n in nodes.items() if i in houden}
     links = {k: v for k, v in links.items() if k[0] in houden and k[1] in houden}
     problemen = [p for p in problemen if p["bron"] in houden]
@@ -343,9 +346,12 @@ if FOCUS:
 problemen = [dict(t) for t in {tuple(sorted(p.items())) for p in problemen}]
 print(f"Items: {len(nodes)} | relaties: {len(links)} | problemen: {len(problemen)}")
 print(Counter(n["group"] for n in nodes.values()))
-for p in sorted(problemen, key=lambda p: (p["reden"], nodes[p["bron"]]["name"]))[:25]:
-    print(f"  {p['reden'].upper()}: {nodes[p['bron']]['name']} -> {nodes[p['doel']]['name']}"
-          + (f" (laag: {p['laag']})" if p["laag"] else ""))
+print("Per soort probleem:", dict(Counter(p["reden"] for p in problemen)))
+per_bron = Counter((p["reden"], p["bron"]) for p in problemen)
+for (reden, bron), aantal in sorted(per_bron.items(), key=lambda x: (x[0][0], -x[1]))[:30]:
+    print(f"  {reden.upper()}: {nodes[bron]['name']} ({nodes[bron]['type']}) - {aantal}x")
+if any(p["reden"].startswith("ontbrekend") for p in problemen):
+    print("Let op: 'niet gevonden' = bestaat niet OF geen toegang voor dit account. Controleer met een beheeraccount.")
 if niet_gelezen:
     print(f"Niet te lezen ({len(niet_gelezen)}):", ", ".join(niet_gelezen[:10]))
 ```
