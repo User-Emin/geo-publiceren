@@ -9,3 +9,8 @@ publiceren/
 *.csv
 .ipynb_checkpoints/
 __pycache__/
+
+# Uitvoer van de relatie-cellen (bevat interne namen)
+relaties/
+relaties_*.html
+relaties_*.json
