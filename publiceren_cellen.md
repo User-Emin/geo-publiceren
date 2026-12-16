@@ -36,6 +36,87 @@ print("Instellingen geladen:", OMGEVING, "|", NAAM, "|", SERVER, "|", SERVERMAP,
 
 ---
 
+## Stap 0 AUTOMATISCH – uitleg (alternatief: vervangt stap 0 én 0b)
+
+```text
+## 0 – Instellingen (automatisch)
+Leest zelf uit ArcGIS Pro: portal, omgeving, account, medewerker, kaart, tabel en bestaand item-ID. Jij kiest alleen KAART en NAAM (leeg = automatisch) en vult OMGEVINGEN één keer in. Twijfel (meer kaarten, meer tabellen, meer items) = STOP, nooit gokken. Productie alleen met BEVESTIG_PRD = True.
+```
+
+## Stap 0 AUTOMATISCH – code
+
+```python
+import arcpy, getpass
+from urllib.parse import urlparse
+from arcgis.gis import GIS
+
+# ---- Jouw keuzes (leeg = automatisch) ----
+KAART = ""            # leeg = de enige kaart in het project
+NAAM  = ""            # leeg = naam van de kaart
+BEVESTIG_PRD = False  # alleen True als je bewust naar productie publiceert
+FEATURE_ACCESS  = False
+FEATURE_RECHTEN = "Query"
+
+# ---- Vast per omgeving: één keer invullen ----
+OMGEVINGEN = {
+    "[TEST-PORTAL-HOSTNAAM]": {"OMGEVING": "OTA", "SERVER": "https://[TEST-PORTAL-HOSTNAAM]/[SERVERPAD]",
+                               "SERVERMAP": "[SERVERMAP]", "PORTALMAP": "[PORTALMAP]"},
+    "[PRD-PORTAL-HOSTNAAM]":  {"OMGEVING": "PRD", "SERVER": "https://[PRD-PORTAL-HOSTNAAM]/[SERVERPAD]",
+                               "SERVERMAP": "[SERVERMAP]", "PORTALMAP": "[PORTALMAP]"},
+}
+
+# ---- Vanaf hier niets aanpassen ----
+def _stop(tekst):
+    raise RuntimeError("STOP - " + tekst)
+
+gis = GIS("home")
+me = gis.users.me
+if me is None:
+    _stop("anoniem - eerst aanmelden in ArcGIS Pro")
+PORTAL = (urlparse(str(gis.url)).hostname or "").lower()
+cfg = {k.lower(): v for k, v in OMGEVINGEN.items()}.get(PORTAL)
+if cfg is None:
+    _stop(f"Pro is aangemeld bij {PORTAL}; die staat niet in OMGEVINGEN")
+OMGEVING, SERVER = cfg["OMGEVING"], cfg["SERVER"]
+SERVERMAP, PORTALMAP = cfg["SERVERMAP"], cfg["PORTALMAP"]
+ACCOUNT, MEDEWERKER = me.username, getpass.getuser()
+if OMGEVING == "PRD" and not BEVESTIG_PRD:
+    _stop("je zit op PRODUCTIE; zet BEVESTIG_PRD = True als dat de bedoeling is")
+
+kaarten = arcpy.mp.ArcGISProject("CURRENT").listMaps()
+if not KAART:
+    if len(kaarten) != 1:
+        _stop(f"{len(kaarten)} kaarten in het project; vul KAART in: {[k.name for k in kaarten]}")
+    KAART = kaarten[0].name
+gekozen = [k for k in kaarten if k.name == KAART]
+if len(gekozen) != 1:
+    _stop(f"kaart '{KAART}' {len(gekozen)}x gevonden; kaarten: {[k.name for k in kaarten]}")
+tabellen = gekozen[0].listTables()
+if len(tabellen) != 1:
+    _stop(f"kaart '{KAART}' heeft {len(tabellen)} tabellen; precies 1 nodig: {[t.name for t in tabellen]}")
+TABEL = tabellen[0].name
+
+if not NAAM:
+    if KAART.lower().startswith("map"):
+        _stop(f"kaart heet '{KAART}'; geef de kaart een echte naam of vul NAAM in")
+    NAAM = KAART
+q = f'title:"{NAAM}" AND owner:{me.username}'
+items = [i for i in gis.content.search(query=q, max_items=100)
+         if i.title == NAAM and i.type == "Map Service"]
+if len(items) > 1:
+    _stop(f"{len(items)} items met titel '{NAAM}': {[i.id for i in items]}")
+ITEM_ID = items[0].id if items else ""
+
+print(">>>", OMGEVING, "|", PORTAL, "| account:", ACCOUNT, "| medewerker:", MEDEWERKER)
+print("Kaart :", KAART, "| tabel:", TABEL, "| rijen:", arcpy.management.GetCount(tabellen[0])[0])
+print("Bron  :", tabellen[0].dataSource)
+print("Naam  :", NAAM, "|", SERVER, "/", SERVERMAP, "| portalmap:", PORTALMAP)
+print("Actie :", f"OVERSCHRIJVEN item {ITEM_ID}" if ITEM_ID else "NIEUWE publicatie")
+print("Feature access:", FEATURE_ACCESS, FEATURE_RECHTEN if FEATURE_ACCESS else "")
+```
+
+---
+
 ## Stap 0b – uitleg
 
 ```text
