@@ -36,6 +36,71 @@ print("Instellingen geladen:", OMGEVING, "|", NAAM, "|", SERVER, "|", SERVERMAP,
 
 ---
 
+## Stap 0b – uitleg
+
+```text
+## 0b – Omgevingscheck (leest alleen)
+Niet aanpassen, behalve PRD_HOST één keer invullen. Leest uit ArcGIS Pro waar je echt bent (portal, account, kaart, tabel, bestaand item) en vergelijkt dat met stap 0. Klopt iets niet, dan STOP en draait de rest niet. Bij productie moet BEVESTIG_PRD = True in stap 0 staan.
+```
+
+## Stap 0b – code
+
+```python
+import arcpy
+from urllib.parse import urlparse
+from arcgis.gis import GIS
+
+PRD_HOST = "[PRD-PORTAL-HOSTNAAM]"   # één keer invullen: hostnaam van productie
+fouten = []
+
+def check(wat, verwacht, gezien):
+    ok = str(verwacht).strip().lower() == str(gezien).strip().lower()
+    print(("OK  " if ok else "XX  ") + f"{wat:<9} verwacht: {verwacht}  |  gezien: {gezien}")
+    if not ok:
+        fouten.append(wat)
+
+gis  = GIS("home")
+host = (urlparse(str(gis.url)).hostname or "").lower()
+me   = gis.users.me
+is_prd = host == PRD_HOST.lower()
+print(">>> Je zit nu op:", host, "(PRODUCTIE)" if is_prd else "(geen productie)")
+print()
+
+check("Portal", PORTAL, host)
+check("Omgeving", "PRD" if OMGEVING.upper() == "PRD" else "niet PRD", "PRD" if is_prd else "niet PRD")
+check("Account", ACCOUNT, me.username if me else "ANONIEM - eerst aanmelden")
+
+aprx = arcpy.mp.ArcGISProject("CURRENT")
+kaarten = [m for m in aprx.listMaps() if m.name == KAART]
+check("Kaart", KAART, kaarten[0].name if len(kaarten) == 1 else f"{len(kaarten)} kaarten met deze naam")
+if len(kaarten) == 1:
+    tabellen = [t for t in kaarten[0].listTables() if t.name == TABEL]
+    alle = [t.name for t in kaarten[0].listTables()]
+    check("Tabel", TABEL, TABEL if tabellen else f"niet in kaart, wel: {alle}")
+    if tabellen:
+        print("    bron :", tabellen[0].dataSource)
+        print("    rijen:", arcpy.management.GetCount(tabellen[0])[0])
+
+if me:
+    q = f'title:"{NAAM}" AND owner:{me.username}'
+    ids = [i.id for i in gis.content.search(query=q, max_items=100) if i.title == NAAM]
+    if ITEM_ID:
+        check("Item-ID", ITEM_ID, ITEM_ID if ITEM_ID in ids else f"niet gevonden ({len(ids)} met deze titel)")
+    else:
+        check("Nieuw", "nog geen item", "nog geen item" if not ids else f"bestaat al: {ids}")
+
+if is_prd and not globals().get("BEVESTIG_PRD", False):
+    print("XX  PRD      zet BEVESTIG_PRD = True in stap 0 om door te gaan")
+    fouten.append("PRD niet bevestigd")
+
+print()
+if fouten:
+    raise RuntimeError("STOP - klopt niet: " + ", ".join(fouten))
+print("ALLES KLOPT - door naar stap 1.")
+```
+
+---
+
 ## Stap 1 – uitleg
 
 ```text
