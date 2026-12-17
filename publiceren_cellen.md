@@ -40,17 +40,19 @@ print("Instellingen geladen:", OMGEVING, "|", NAAM, "|", SERVER, "|", SERVERMAP,
 
 ```text
 ## 0 – Instellingen (automatisch)
-Leest zelf uit ArcGIS Pro: portal, omgeving, account, medewerker, kaart, tabel en bestaand item-ID. Jij kiest alleen KAART en NAAM (leeg = automatisch) en vult OMGEVINGEN één keer in. Twijfel (meer kaarten, meer tabellen, meer items) = STOP, nooit gokken. Productie alleen met BEVESTIG_PRD = True.
+Leest zelf uit: welk project (in Pro het open project; in VS Code het enige .aprx in de map van de repo), portal, omgeving, account, medewerker, kaart, tabel en bestaand item-ID. Jij kiest alleen KAART en NAAM (leeg = automatisch) en vult OMGEVINGEN één keer in. Twijfel (meer kaarten, meer tabellen, meer items) = STOP, nooit gokken. Productie alleen met BEVESTIG_PRD = True.
 ```
 
 ## Stap 0 AUTOMATISCH – code
 
 ```python
 import arcpy, getpass
+from pathlib import Path
 from urllib.parse import urlparse
 from arcgis.gis import GIS
 
 # ---- Jouw keuzes (leeg = automatisch) ----
+PROJECT = ""          # leeg = in Pro het open project, buiten Pro (VS Code) het enige .aprx in deze map
 KAART = ""            # leeg = de enige kaart in het project
 NAAM  = ""            # leeg = naam van de kaart
 BEVESTIG_PRD = False  # alleen True als je bewust naar productie publiceert
@@ -69,10 +71,26 @@ OMGEVINGEN = {
 def _stop(tekst):
     raise RuntimeError("STOP - " + tekst)
 
-gis = GIS("home")
+try:
+    arcpy.mp.ArcGISProject("CURRENT")
+    IN_PRO = True
+except OSError:
+    IN_PRO = False
+VERBINDING = "home" if IN_PRO else "pro"   # buiten Pro: aanmelding van ArcGIS Pro (moet aangemeld zijn)
+if not PROJECT:
+    if IN_PRO:
+        PROJECT = "CURRENT"
+    else:
+        gevonden = [p for p in Path.cwd().rglob("*.aprx") if ".backups" not in p.parts]
+        if len(gevonden) != 1:
+            _stop(f"buiten Pro {len(gevonden)} .aprx gevonden onder {Path.cwd()}; vul PROJECT in: {[str(p) for p in gevonden]}")
+        PROJECT = str(gevonden[0])
+aprx = arcpy.mp.ArcGISProject(PROJECT)
+
+gis = GIS(VERBINDING)
 me = gis.users.me
 if me is None:
-    _stop("anoniem - eerst aanmelden in ArcGIS Pro")
+    _stop("anoniem - eerst aanmelden in ArcGIS Pro (rechtsboven, actieve portal)")
 PORTAL = (urlparse(str(gis.url)).hostname or "").lower()
 cfg = {k.lower(): v for k, v in OMGEVINGEN.items()}.get(PORTAL)
 if cfg is None:
@@ -83,7 +101,7 @@ ACCOUNT, MEDEWERKER = me.username, getpass.getuser()
 if OMGEVING == "PRD" and not BEVESTIG_PRD:
     _stop("je zit op PRODUCTIE; zet BEVESTIG_PRD = True als dat de bedoeling is")
 
-kaarten = arcpy.mp.ArcGISProject("CURRENT").listMaps()
+kaarten = aprx.listMaps()
 if not KAART:
     if len(kaarten) != 1:
         _stop(f"{len(kaarten)} kaarten in het project; vul KAART in: {[k.name for k in kaarten]}")
@@ -108,6 +126,7 @@ if len(items) > 1:
 ITEM_ID = items[0].id if items else ""
 
 print(">>>", OMGEVING, "|", PORTAL, "| account:", ACCOUNT, "| medewerker:", MEDEWERKER)
+print("Project:", aprx.filePath, "| in Pro" if IN_PRO else "| buiten Pro (eerst opslaan in Pro!)")
 print("Kaart :", KAART, "| tabel:", TABEL, "| rijen:", arcpy.management.GetCount(tabellen[0])[0])
 print("Bron  :", tabellen[0].dataSource)
 print("Naam  :", NAAM, "|", SERVER, "/", SERVERMAP, "| portalmap:", PORTALMAP)
@@ -140,7 +159,7 @@ def check(wat, verwacht, gezien):
     if not ok:
         fouten.append(wat)
 
-gis  = GIS("home")
+gis  = GIS(globals().get("VERBINDING") or "home")
 host = (urlparse(str(gis.url)).hostname or "").lower()
 me   = gis.users.me
 is_prd = host == PRD_HOST.lower()
@@ -151,7 +170,7 @@ check("Portal", PORTAL, host)
 check("Omgeving", "PRD" if OMGEVING.upper() == "PRD" else "niet PRD", "PRD" if is_prd else "niet PRD")
 check("Account", ACCOUNT, me.username if me else "ANONIEM - eerst aanmelden")
 
-aprx = arcpy.mp.ArcGISProject("CURRENT")
+aprx = arcpy.mp.ArcGISProject(globals().get("PROJECT") or "CURRENT")
 kaarten = [m for m in aprx.listMaps() if m.name == KAART]
 check("Kaart", KAART, kaarten[0].name if len(kaarten) == 1 else f"{len(kaarten)} kaarten met deze naam")
 if len(kaarten) == 1:
@@ -199,12 +218,14 @@ from datetime import datetime
 from urllib.parse import urlparse
 from arcgis.gis import GIS
 
-WERKMAP = Path(arcpy.mp.ArcGISProject("CURRENT").homeFolder) / "publiceren"
+PROJECT_PAD = globals().get("PROJECT") or "CURRENT"   # in Pro: open project; in VS Code: pad uit stap 0
+VERBINDING  = globals().get("VERBINDING") or "home"    # in Pro "home", buiten Pro "pro"
+WERKMAP = Path(arcpy.mp.ArcGISProject(PROJECT_PAD).homeFolder) / "publiceren"
 ARCHIEF = WERKMAP / "archief"
 ARCHIEF.mkdir(parents=True, exist_ok=True)
 
 def verbind():
-    gis = GIS("home")
+    gis = GIS(VERBINDING)
     host = (urlparse(str(gis.url)).hostname or "").lower()
     if host != PORTAL.lower():
         raise RuntimeError(f"STOP: verbonden met {host}, verwacht {PORTAL}")
@@ -276,7 +297,7 @@ def pakkettype(sddraft):
     return "onbekend"
 
 def maak_pakket(overschrijven):
-    aprx = arcpy.mp.ArcGISProject("CURRENT")
+    aprx = arcpy.mp.ArcGISProject(PROJECT_PAD)
     kaarten = [m for m in aprx.listMaps() if m.name == KAART]
     if len(kaarten) != 1:
         raise RuntimeError(f"STOP: verwacht precies één kaart '{KAART}', gevonden: {len(kaarten)}")
@@ -435,8 +456,11 @@ if item is None:
 print(f"Item: {item.title} ({item.id}) | {item.type} | {item.owner}")
 print(f"URL: {item.url}\nToegang: {item.access}")
 
-lokaal = int(arcpy.management.GetCount(
-    str(Path(arcpy.mp.ArcGISProject("CURRENT").defaultGeodatabase) / TABEL))[0])
+_kaart = [m for m in arcpy.mp.ArcGISProject(PROJECT_PAD).listMaps() if m.name == KAART][0]
+_tab = [t for t in _kaart.listTables() if t.name == TABEL]
+if not _tab:
+    raise RuntimeError(f"STOP: tabel '{TABEL}' niet in kaart '{KAART}'")
+lokaal = int(arcpy.management.GetCount(_tab[0])[0])
 mil = MapImageLayer(item.url, gis=gis)
 for o in list(mil.layers or []) + list(mil.tables or []):
     online = o.query(where="1=1", return_count_only=True)

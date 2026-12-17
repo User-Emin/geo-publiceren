@@ -53,7 +53,7 @@ from urllib.parse import urlparse
 import arcpy
 from arcgis.gis import GIS
 
-UITVOERMAP = Path(arcpy.mp.ArcGISProject("CURRENT").homeFolder) / "relaties"
+UITVOERMAP = Path(arcpy.mp.ArcGISProject(globals().get("PROJECT") or "CURRENT").homeFolder) / "relaties"
 UITVOERMAP.mkdir(parents=True, exist_ok=True)
 
 GROEPEN = [  # Okabe-Ito-kleuren (ook goed bij kleurenblindheid)
@@ -85,7 +85,7 @@ SERVICE_DELEN = re.compile(r"https?://([^/]+)(/.*?/rest/services/.+?/(?:mapserve
                            r"vectortileserver|sceneserver|gpserver|geocodeserver|naserver))(?:/(\d+))?/?$", re.I)
 
 def verbind():
-    gis = GIS("home")
+    gis = GIS(globals().get("VERBINDING") or "home")
     host = (urlparse(str(gis.url)).hostname or "").lower()
     if host != PORTAL.lower():
         raise RuntimeError(f"STOP: verbonden met {host}, verwacht {PORTAL}")

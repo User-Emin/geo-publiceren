@@ -15,6 +15,16 @@ Gemaakt voor ArcGIS Pro 3.3, ArcGIS API for Python 2.3 en Python 3.11.
 | `kladblok.md` | – | Tijdelijke stukjes tekst en code om te kopiëren |
 | `bibliotheek/` | Alleen getest met een nagebootste omgeving | Dezelfde werkwijze als losse functies (`.py`) met een instellingenbestand. Voor later, als meerdere mensen of projecten het gebruiken |
 
+## Werken vanuit VS Code (buiten ArcGIS Pro)
+
+De cellen werken in een notebook **in Pro** én in **VS Code** met de Python van ArcGIS Pro (`arcgispro-py3`).
+
+- **In Pro** pakken ze het open project (`CURRENT`) en de aanmelding van Pro (`GIS("home")`).
+- **Buiten Pro** bestaat `CURRENT` niet. De automatische stap 0 zoekt dan het **enige `.aprx`** in de map (de repo) of gebruikt `PROJECT = r"pad\naar\project.aprx"`, en meldt aan met `GIS("pro")`.
+- ArcGIS Pro moet op die computer **aangemeld** zijn bij de juiste portal; anders kan er niet gepubliceerd worden.
+- **Sla het project eerst op in Pro** (Ctrl+S): buiten Pro leest het script de opgeslagen versie van het `.aprx`.
+- Zet uitvoer nooit in git: `publiceren/`, `relaties/`, `*.sd`, `*.sddraft`, `*.csv` horen in `.gitignore`. Ook geen data (`.gdb`) en geen `.sde`-bestanden met wachtwoorden in de repository.
+
 ## Werkwijze publiceren (publiceren_cellen.md)
 
 1. **Stap 0:** vul de instellingen in. `ITEM_ID` laat je leeg voor een nieuwe publicatie, en vul je in om te overschrijven.
