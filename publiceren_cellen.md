@@ -81,24 +81,27 @@ if not servers:
 
 ```text
 ## Hulp – eerdere publicatie zoeken (leest alleen)
-Zoekt items van jouw account met ZOEK in de titel en toont type, server, servermap en portalmap. Zo zie je waar een eerdere publicatie terechtkwam, als voorbeeld voor OMGEVINGEN in stap 0.
+Zoekt items met ZOEK in de titel (standaard alleen van jouw account; ALLE_EIGENAREN = True zoekt breder) en toont type, eigenaar, server, servermap, portalmap en datum. Zo zie je waar een eerdere publicatie terechtkwam, als voorbeeld voor OMGEVINGEN in stap 0.
 ```
 
 ## Hulp: eerdere publicatie zoeken – code
 
 ```python
+from datetime import datetime
 from urllib.parse import urlparse
 from arcgis.gis import GIS
 
-ZOEK = "publicatie"   # deel van de titel
+ZOEK = "publicatie"      # deel van de titel
+ALLE_EIGENAREN = False   # True = ook items van andere accounts
 
 gis = GIS("pro")
 me = gis.users.me
 if me is None:
     raise RuntimeError("STOP - anoniem: eerst Sign in in ArcGIS Pro")
 mapnamen = {f.get("id"): f.get("title") for f in (me.folders or []) if isinstance(f, dict)}
-gevonden = gis.content.search(query=f'owner:{me.username} AND title:"{ZOEK}"', max_items=20)
-print(f"{len(gevonden)} item(s) van {me.username} met '{ZOEK}' in de titel\n")
+q = f'title:"{ZOEK}"' + ("" if ALLE_EIGENAREN else f" AND owner:{me.username}")
+gevonden = gis.content.search(query=q, max_items=20)
+print(f"{len(gevonden)} item(s) met '{ZOEK}' in de titel" + ("" if ALLE_EIGENAREN else f" van {me.username}") + "\n")
 for i in gevonden:
     url = getattr(i, "url", "") or ""
     server = servermap = "-"
@@ -107,10 +110,13 @@ for i in gevonden:
         delen = [d for d in na.split("/") if d]
         server = f"https://{urlparse(url).hostname}{voor}"
         servermap = delen[0] if len(delen) == 3 else "(root)"
-    portalmap = mapnamen.get(getattr(i, "ownerFolder", None), "(hoofdmap)")
-    print(f"{i.title} | {i.type}")
+    portalmap = (mapnamen.get(getattr(i, "ownerFolder", None), "(hoofdmap)")
+                 if i.owner == me.username else "(map van " + i.owner + ")")
+    ms = getattr(i, "modified", None)
+    datum = f"{datetime.fromtimestamp(ms / 1000):%d-%m-%Y %H:%M}" if ms else "-"
+    print(f"{i.title} | {i.type} | eigenaar: {i.owner}")
     print(f"   SERVER: {server} | SERVERMAP: {servermap} | PORTALMAP: {portalmap}")
-    print(f"   ID: {i.id} | gewijzigd: {getattr(i, 'modified', '')}")
+    print(f"   ID: {i.id} | gewijzigd: {datum}")
 ```
 
 ---
