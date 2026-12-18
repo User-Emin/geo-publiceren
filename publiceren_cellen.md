@@ -31,6 +31,52 @@ print("Aangemeld als:", me.username if me else "ANONIEM - eerst Sign in in ArcGI
 
 ---
 
+## Hulp: server en mappen – uitleg
+
+```text
+## Hulp – server, servermap en portalmap vinden (leest alleen)
+Draai na de controlecel. Leest uit je bestaande items op welke server(s) en in welke servermappen ze staan, en welke portalmappen je hebt. Daarmee vul je OMGEVINGEN in stap 0 in. Er wordt niets gewijzigd.
+```
+
+## Hulp: server en mappen – code
+
+```python
+from urllib.parse import urlparse
+from collections import Counter
+from arcgis.gis import GIS
+
+gis = GIS("pro")
+me = gis.users.me
+if me is None:
+    raise RuntimeError("STOP - anoniem: eerst Sign in in ArcGIS Pro")
+print("Portal :", gis.url, "| account:", me.username)
+
+items = gis.content.search(query=f"owner:{me.username}", max_items=100)
+servers, mappen = Counter(), Counter()
+for it in items:
+    url = getattr(it, "url", "") or ""
+    if "/rest/services/" not in url or not url.rstrip("/").endswith(("MapServer", "FeatureServer")):
+        continue
+    voor, na = urlparse(url).path.split("/rest/services/", 1)
+    delen = [d for d in na.split("/") if d]
+    servers[f"https://{urlparse(url).hostname}{voor}"] += 1
+    mappen[delen[0] if len(delen) == 3 else "(root)"] += 1
+
+print("\nSERVER (federated server) uit je bestaande services:")
+for s, n in servers.most_common():
+    print(f"  {s}   ({n} services)")
+print("\nSERVERMAP (map op de server):")
+for m, n in mappen.most_common():
+    print(f"  {m}   ({n} services)")
+print("\nPORTALMAP (mappen in My Content van", me.username + "):")
+for f in (me.folders or []):
+    print("  ", f.get("title") if isinstance(f, dict) else getattr(f, "name", f))
+if not servers:
+    print("\nGeen services van dit account gevonden: vraag je collega de federated server-URL.")
+```
+
+---
+
 ## Stap 0 – uitleg
 
 ```text
