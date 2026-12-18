@@ -77,6 +77,44 @@ if not servers:
 
 ---
 
+## Hulp: eerdere publicatie zoeken – uitleg
+
+```text
+## Hulp – eerdere publicatie zoeken (leest alleen)
+Zoekt items van jouw account met ZOEK in de titel en toont type, server, servermap en portalmap. Zo zie je waar een eerdere publicatie terechtkwam, als voorbeeld voor OMGEVINGEN in stap 0.
+```
+
+## Hulp: eerdere publicatie zoeken – code
+
+```python
+from urllib.parse import urlparse
+from arcgis.gis import GIS
+
+ZOEK = "publicatie"   # deel van de titel
+
+gis = GIS("pro")
+me = gis.users.me
+if me is None:
+    raise RuntimeError("STOP - anoniem: eerst Sign in in ArcGIS Pro")
+mapnamen = {f.get("id"): f.get("title") for f in (me.folders or []) if isinstance(f, dict)}
+gevonden = gis.content.search(query=f'owner:{me.username} AND title:"{ZOEK}"', max_items=20)
+print(f"{len(gevonden)} item(s) van {me.username} met '{ZOEK}' in de titel\n")
+for i in gevonden:
+    url = getattr(i, "url", "") or ""
+    server = servermap = "-"
+    if "/rest/services/" in url:
+        voor, na = urlparse(url).path.split("/rest/services/", 1)
+        delen = [d for d in na.split("/") if d]
+        server = f"https://{urlparse(url).hostname}{voor}"
+        servermap = delen[0] if len(delen) == 3 else "(root)"
+    portalmap = mapnamen.get(getattr(i, "ownerFolder", None), "(hoofdmap)")
+    print(f"{i.title} | {i.type}")
+    print(f"   SERVER: {server} | SERVERMAP: {servermap} | PORTALMAP: {portalmap}")
+    print(f"   ID: {i.id} | gewijzigd: {getattr(i, 'modified', '')}")
+```
+
+---
+
 ## Stap 0 – uitleg
 
 ```text
