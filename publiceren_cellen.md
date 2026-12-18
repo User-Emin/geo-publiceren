@@ -230,8 +230,19 @@ if not PROJECT:
         gevonden = sorted({p.resolve() for p in list(Path.cwd().glob("*.aprx")) + list(Path.cwd().glob("*/*.aprx"))
                            if ".backups" not in p.parts and not p.name.startswith("~")})
         if len(gevonden) != 1:
-            _stop(f"buiten Pro {len(gevonden)} .aprx gevonden in {Path.cwd()} (en één map dieper); "
-                  f"vul PROJECT in met het volledige pad: {[str(p) for p in gevonden]}")
+            # Niet (precies één) in de werkmap: laat de Pro-projecten van deze gebruiker zien, nieuwste eerst
+            kandidaten = set()
+            for patroon in ["Documents/ArcGIS/Projects/*/*.aprx", "Documents/Projects/*/*.aprx",
+                            "OneDrive*/Documen*/ArcGIS/Projects/*/*.aprx", "OneDrive*/Documen*/Projects/*/*.aprx"]:
+                try:
+                    kandidaten |= {p.resolve() for p in Path.home().glob(patroon) if ".backups" not in p.parts}
+                except OSError:
+                    pass
+            lijst = sorted(set(gevonden) | kandidaten, key=lambda p: p.stat().st_mtime, reverse=True)[:10]
+            regels = "\n".join(f"   PROJECT = r\"{p}\"   (opgeslagen {datetime.fromtimestamp(p.stat().st_mtime):%d-%m-%Y %H:%M})"
+                                for p in lijst) or "   (geen gevonden - zoek het .aprx in de Verkenner, Shift+rechtsklik > Copy as path)"
+            _stop(f"buiten Pro {len(gevonden)} .aprx gevonden in de werkmap {Path.cwd()} (en één map dieper).\n"
+                  f"Kies je project en zet die regel bovenaan bij 'Jouw keuzes':\n{regels}")
         PROJECT = str(gevonden[0])
 aprx = arcpy.mp.ArcGISProject(PROJECT)
 
@@ -402,6 +413,7 @@ if ITEM_ID and not FEATURE_ACCESS_WIJZIGEN:
 
 # 9. Overzicht
 print(">>>", OMGEVING, "|", PORTAL, "| account:", ACCOUNT, "| medewerker:", MEDEWERKER)
+print("Werkmap:", Path.cwd(), "<- controleer: is dit jouw eigen map/kloon?")
 print("Versies:", " | ".join(f"{k} {v}" for k, v in VERSIES.items()))
 if IN_PRO:
     print("Project:", aprx.filePath, "| in Pro")
