@@ -171,7 +171,7 @@ from arcgis.gis import GIS
 BEDOELD = ""      # leeg = volg de aanmelding in Pro (alleen test). Productie alleen met "PRD".
 NAAM    = ""      # leeg = de naam van de kaart
 KAART   = ""      # leeg = de enige 2D-kaart in het project
-PROJECT = ""      # leeg = in Pro het open project; in VS Code het enige .aprx in deze map (of één map dieper)
+PROJECT = ""      # leeg = in Pro het open project; in VS Code het enige .aprx in deze map, één map dieper, of in de repo
 OVERSCHRIJVEN = False     # bestaat het item al: uploaden pas als dit True is
 FEATURE_ACCESS  = None    # None = overnemen van de bestaande service (nieuw: uit); True/False = zelf kiezen
 FEATURE_RECHTEN = None    # None = overnemen (nieuw: "Query" = alleen lezen)
@@ -229,8 +229,16 @@ if not PROJECT:
     else:
         gevonden = sorted({p.resolve() for p in list(Path.cwd().glob("*.aprx")) + list(Path.cwd().glob("*/*.aprx"))
                            if ".backups" not in p.parts and not p.name.startswith("~")})
+        if not gevonden:
+            # Niet in de werkmap: zoek in de hele git-repo (bijv. src/arcgispro/<project>/<project>.aprx)
+            wortel = next((p for p in [Path.cwd(), *Path.cwd().parents] if (p / ".git").exists()), None)
+            if wortel:
+                gevonden = sorted({p.resolve() for p in wortel.rglob("*.aprx")
+                                   if not {".backups", ".git"} & set(p.parts) and not p.name.startswith("~")})
+                if len(gevonden) == 1:
+                    print("Project gevonden in de repo:", gevonden[0])
         if len(gevonden) != 1:
-            # Niet (precies één) in de werkmap: laat de Pro-projecten van deze gebruiker zien, nieuwste eerst
+            # Niet (precies één) gevonden: laat ook de Pro-projecten van deze gebruiker zien, nieuwste eerst
             kandidaten = set()
             for patroon in ["Documents/ArcGIS/Projects/*/*.aprx", "Documents/Projects/*/*.aprx",
                             "OneDrive*/Documen*/ArcGIS/Projects/*/*.aprx", "OneDrive*/Documen*/Projects/*/*.aprx"]:
@@ -241,7 +249,7 @@ if not PROJECT:
             lijst = sorted(set(gevonden) | kandidaten, key=lambda p: p.stat().st_mtime, reverse=True)[:10]
             regels = "\n".join(f"   PROJECT = r\"{p}\"   (opgeslagen {datetime.fromtimestamp(p.stat().st_mtime):%d-%m-%Y %H:%M})"
                                 for p in lijst) or "   (geen gevonden - zoek het .aprx in de Verkenner, Shift+rechtsklik > Copy as path)"
-            _stop(f"buiten Pro {len(gevonden)} .aprx gevonden in de werkmap {Path.cwd()} (en één map dieper).\n"
+            _stop(f"buiten Pro {len(gevonden)} .aprx gevonden in de werkmap {Path.cwd()} (één map dieper en de repo meegezocht).\n"
                   f"Kies je project en zet die regel bovenaan bij 'Jouw keuzes':\n{regels}")
         PROJECT = str(gevonden[0])
 aprx = arcpy.mp.ArcGISProject(PROJECT)
