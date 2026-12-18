@@ -7,6 +7,30 @@ Kopieer een blok met het kopieer-icoon rechtsboven in het blok.
 
 ---
 
+## Controle – uitleg
+
+```text
+## Controle – Python, ArcGIS en aanmelding (leest alleen)
+Draai dit als eerste in een nieuw notebook. Laat zien welke Python (moet arcgispro-py3 zijn), welke versies, welke portal actief is in ArcGIS Pro en als wie je bent aangemeld. ANONIEM of fout 002119 = eerst rechtsboven in ArcGIS Pro op Sign in.
+```
+
+## Controle – code
+
+```python
+import sys, arcpy, arcgis
+from arcgis.gis import GIS
+
+print("Python :", sys.executable)
+print("Versies:", "Pro", arcpy.GetInstallInfo()["Version"], "| arcgis", arcgis.__version__)
+print("Actieve portal in Pro:", arcpy.GetActivePortalURL())
+gis = GIS("pro")
+me = gis.users.me
+print("Verbonden met:", gis.url)
+print("Aangemeld als:", me.username if me else "ANONIEM - eerst Sign in in ArcGIS Pro")
+```
+
+---
+
 ## Stap 0 – uitleg
 
 ```text
