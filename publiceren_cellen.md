@@ -39,27 +39,29 @@ print("Instellingen geladen:", OMGEVING, "|", NAAM, "|", SERVER, "|", SERVERMAP,
 ## Stap 0 AUTOMATISCH – uitleg (alternatief: vervangt stap 0 én 0b)
 
 ```text
-## 0 – Instellingen (automatisch)
-Leest zelf uit: welk project (in Pro het open project; in VS Code het enige .aprx in de map van de repo), portal, omgeving, account, medewerker, kaart, tabel en bestaand item-ID. Jij kiest alleen KAART en NAAM (leeg = automatisch) en vult OMGEVINGEN één keer in. Twijfel (meer kaarten, meer tabellen, meer items) = STOP, nooit gokken. Productie alleen met BEVESTIG_PRD = True.
+## 0 – Instellingen en omgevingscheck (automatisch, leest alleen)
+Jij kiest alleen BEDOELD (waar wil je heen: OTA of PRD) en eventueel NAAM. De rest leest de cel zelf: project, portal, account, versies, kaart, alle lagen en tabellen met aantallen, en of het item al bestaat (dan server, servermap en servicenaam van dat item). Klopt 'bedoeld' niet met waar Pro is aangemeld, of is er twijfel: STOP met uitleg, nooit gokken.
 ```
 
 ## Stap 0 AUTOMATISCH – code
 
 ```python
-import arcpy, getpass
+import sys, re, getpass
+from datetime import datetime
 from pathlib import Path
 from urllib.parse import urlparse
+import arcpy, arcgis
 from arcgis.gis import GIS
 
-# ---- Jouw keuzes (leeg = automatisch) ----
-PROJECT = ""          # leeg = in Pro het open project, buiten Pro (VS Code) het enige .aprx in deze map
-KAART = ""            # leeg = de enige kaart in het project
-NAAM  = ""            # leeg = naam van de kaart
-BEVESTIG_PRD = False  # alleen True als je bewust naar productie publiceert
+# ---- Jouw keuzes ----
+BEDOELD = "OTA"   # waar je NAARTOE wilt: "OTA" (test) of "PRD" (productie = bewuste keuze)
+NAAM    = ""      # leeg = de naam van de kaart (bestaat dat item al, dan wordt het overschreven)
+KAART   = ""      # leeg = de enige 2D-kaart in het project
+PROJECT = ""      # leeg = in Pro het open project; in VS Code het enige .aprx in deze map (of één map dieper)
 FEATURE_ACCESS  = False
 FEATURE_RECHTEN = "Query"
 
-# ---- Vast per omgeving: één keer invullen ----
+# ---- Eén keer invullen per omgeving (hostnaam of volledige portal-URL mag allebei) ----
 OMGEVINGEN = {
     "[TEST-PORTAL-HOSTNAAM]": {"OMGEVING": "OTA", "SERVER": "https://[TEST-PORTAL-HOSTNAAM]/[SERVERPAD]",
                                "SERVERMAP": "[SERVERMAP]", "PORTALMAP": "[PORTALMAP]"},
@@ -71,67 +73,195 @@ OMGEVINGEN = {
 def _stop(tekst):
     raise RuntimeError("STOP - " + tekst)
 
+def _host(waarde):
+    w = str(waarde or "").strip().lower()
+    if "[" in w:          # nog niet ingevulde [plek]
+        return w
+    try:
+        return (urlparse(w if "://" in w else "https://" + w).hostname or "").strip(".")
+    except ValueError:
+        return w
+
+def _omgeving(w):
+    w = str(w or "").strip().upper()
+    return {"T": "OTA", "TEST": "OTA", "O": "OTA", "A": "OTA", "ACC": "OTA",
+            "P": "PRD", "PROD": "PRD", "PRODUCTIE": "PRD"}.get(w, w)
+
+def _tel(obj):
+    """Aantal rijen zoals de service ze toont: met definition query, zonder invloed van een selectie.
+    None = niet te tellen zonder de selectie in Pro (maak de selectie leeg en draai opnieuw)."""
+    dq = (getattr(obj, "definitionQuery", "") or "").strip()
+    try:
+        if dq:
+            with arcpy.da.SearchCursor(obj.dataSource, ["OID@"], where_clause=dq) as c:
+                return sum(1 for _ in c)
+        return int(arcpy.management.GetCount(obj.dataSource)[0])
+    except Exception:
+        selectie = obj.getSelectionSet() if hasattr(obj, "getSelectionSet") else None
+        return None if selectie else int(arcpy.management.GetCount(obj)[0])
+
+# 1. Project: in Pro het open project, buiten Pro (VS Code) een .aprx op schijf
 try:
     arcpy.mp.ArcGISProject("CURRENT")
     IN_PRO = True
 except OSError:
     IN_PRO = False
-VERBINDING = "home" if IN_PRO else "pro"   # buiten Pro: aanmelding van ArcGIS Pro (moet aangemeld zijn)
+VERBINDING = "home" if IN_PRO else "pro"
 if not PROJECT:
     if IN_PRO:
         PROJECT = "CURRENT"
     else:
-        gevonden = [p for p in Path.cwd().rglob("*.aprx") if ".backups" not in p.parts]
+        gevonden = sorted({p.resolve() for p in list(Path.cwd().glob("*.aprx")) + list(Path.cwd().glob("*/*.aprx"))
+                           if ".backups" not in p.parts and not p.name.startswith("~")})
         if len(gevonden) != 1:
-            _stop(f"buiten Pro {len(gevonden)} .aprx gevonden onder {Path.cwd()}; vul PROJECT in: {[str(p) for p in gevonden]}")
+            _stop(f"buiten Pro {len(gevonden)} .aprx gevonden in {Path.cwd()} (en één map dieper); "
+                  f"vul PROJECT in met het volledige pad: {[str(p) for p in gevonden]}")
         PROJECT = str(gevonden[0])
 aprx = arcpy.mp.ArcGISProject(PROJECT)
 
+# 2. Verbinding: waar is Pro aangemeld, en is dat waar je heen wilt?
 gis = GIS(VERBINDING)
 me = gis.users.me
 if me is None:
-    _stop("anoniem - eerst aanmelden in ArcGIS Pro (rechtsboven, actieve portal)")
-PORTAL = (urlparse(str(gis.url)).hostname or "").lower()
-cfg = {k.lower(): v for k, v in OMGEVINGEN.items()}.get(PORTAL)
+    _stop("anoniem - meld je eerst aan in ArcGIS Pro (rechtsboven, actieve portal)")
+PORTAL = _host(gis.url)
+try:
+    actief = _host(arcpy.GetActivePortalURL())
+except Exception:
+    actief = PORTAL
+if actief and actief != PORTAL:
+    _stop(f"verbinding ({PORTAL}) is niet de actieve portal in Pro ({actief}); herstart de kernel en draai opnieuw")
+cfg = {_host(k): v for k, v in OMGEVINGEN.items()}.get(PORTAL)
 if cfg is None:
-    _stop(f"Pro is aangemeld bij {PORTAL}; die staat niet in OMGEVINGEN")
-OMGEVING, SERVER = cfg["OMGEVING"], cfg["SERVER"]
-SERVERMAP, PORTALMAP = cfg["SERVERMAP"], cfg["PORTALMAP"]
+    _stop(f"Pro is aangemeld bij {PORTAL}; die staat niet in OMGEVINGEN. Wissel in Pro van portal, "
+          f"of voeg '{PORTAL}' toe aan OMGEVINGEN")
+leeg = [k for k, v in cfg.items() if "[" in str(v)]
+if leeg:
+    _stop(f"OMGEVINGEN voor {PORTAL} is nog niet ingevuld: {leeg}")
+OMGEVING = _omgeving(cfg["OMGEVING"])
+if OMGEVING != _omgeving(BEDOELD):
+    _stop(f"je bedoelt {_omgeving(BEDOELD)}, maar Pro is aangemeld bij {OMGEVING} ({PORTAL}). "
+          f"Wissel in Pro van portal, of pas BEDOELD aan")
+BEVESTIG_PRD = OMGEVING == "PRD"   # PRD kan alleen als jij BEDOELD = "PRD" hebt gezet
+SERVER, SERVERMAP, PORTALMAP = cfg["SERVER"].rstrip("/"), cfg["SERVERMAP"], cfg["PORTALMAP"]
 ACCOUNT, MEDEWERKER = me.username, getpass.getuser()
-if OMGEVING == "PRD" and not BEVESTIG_PRD:
-    _stop("je zit op PRODUCTIE; zet BEVESTIG_PRD = True als dat de bedoeling is")
 
-kaarten = aprx.listMaps()
+# 3. Versies vastleggen (welke functies en velden mogen we gebruiken)
+try:
+    PORTAL_VERSIE = gis.properties["currentVersion"]
+except Exception:
+    PORTAL_VERSIE = getattr(gis, "version", "?")
+VERSIES = {"Pro": arcpy.GetInstallInfo().get("Version", "?"), "arcgis": arcgis.__version__,
+           "Python": sys.version.split()[0], "Portal": PORTAL_VERSIE,
+           "rol": getattr(me, "role", "?"), "user type": getattr(me, "userLicenseTypeId", "?")}
+
+# 4. Kaart: precies één 2D-kaart, of de kaart die jij noemt
+kaarten = [m for m in aprx.listMaps() if getattr(m, "mapType", "MAP") == "MAP"]
 if not KAART:
     if len(kaarten) != 1:
-        _stop(f"{len(kaarten)} kaarten in het project; vul KAART in: {[k.name for k in kaarten]}")
+        _stop(f"{len(kaarten)} 2D-kaarten in het project; vul KAART in: {[k.name for k in kaarten]}")
     KAART = kaarten[0].name
 gekozen = [k for k in kaarten if k.name == KAART]
 if len(gekozen) != 1:
-    _stop(f"kaart '{KAART}' {len(gekozen)}x gevonden; kaarten: {[k.name for k in kaarten]}")
-tabellen = gekozen[0].listTables()
-if len(tabellen) != 1:
-    _stop(f"kaart '{KAART}' heeft {len(tabellen)} tabellen; precies 1 nodig: {[t.name for t in tabellen]}")
-TABEL = tabellen[0].name
+    _stop(f"kaart '{KAART}' {len(gekozen)}x gevonden; 2D-kaarten: {[k.name for k in kaarten]}")
+kaart = gekozen[0]
+
+# 5. Bronnen: alle lagen en tabellen met data, met aantallen
+BRONNEN, problemen = {}, []
+for obj in list(kaart.listLayers()) + list(kaart.listTables()):
+    if getattr(obj, "isGroupLayer", False) or getattr(obj, "isBasemapLayer", False):
+        continue
+    if hasattr(obj, "supports") and not obj.supports("DATASOURCE"):
+        continue
+    if getattr(obj, "isBroken", False):
+        problemen.append(f"'{obj.name}' heeft een kapotte gegevensbron")
+        continue
+    if getattr(obj, "isWebLayer", False):
+        problemen.append(f"'{obj.name}' komt uit een service; publiceer de bron, niet de service")
+        continue
+    if str(obj.dataSource).lower().startswith("memory"):
+        problemen.append(f"'{obj.name}' staat alleen in het geheugen (memory)")
+        continue
+    if obj.name in BRONNEN:
+        problemen.append(f"naam '{obj.name}' komt twee keer voor; geef lagen en tabellen unieke namen")
+        continue
+    is_tabel = not hasattr(obj, "isFeatureLayer")
+    if is_tabel or obj.isFeatureLayer:
+        BRONNEN[obj.name] = {"soort": "tabel" if is_tabel else "laag", "bron": obj.dataSource, "rijen": _tel(obj)}
+    else:
+        BRONNEN[obj.name] = {"soort": "raster/overig", "bron": obj.dataSource, "rijen": None}
+if problemen:
+    _stop("in kaart '" + KAART + "': " + "; ".join(problemen))
+if not BRONNEN:
+    _stop(f"kaart '{KAART}' heeft geen lagen of tabellen met data")
+alleen = [n for n, b in BRONNEN.items() if b["soort"] == "tabel"]
+TABEL = alleen[0] if len(alleen) == 1 else ""   # voor oudere cellen; de nacontrole gebruikt BRONNEN
+
+# 6. Bestaand item? Zoek op titel bij alle eigenaren
+def _zoek(titel):
+    q = 'title:"' + titel.replace('"', '\\"') + '"'
+    return [i for i in gis.content.search(query=q, max_items=100)
+            if i.title == titel and i.type == "Map Service"]
 
 if not NAAM:
-    if KAART.lower().startswith("map"):
-        _stop(f"kaart heet '{KAART}'; geef de kaart een echte naam of vul NAAM in")
+    standaard = re.fullmatch(r"(map|kaart)\s*\d*", KAART.strip(), re.IGNORECASE)
+    if standaard:
+        _stop(f"de kaart heet '{KAART}' (standaardnaam); geef de kaart in Pro een echte naam of vul NAAM in")
     NAAM = KAART
-q = f'title:"{NAAM}" AND owner:{me.username}'
-items = [i for i in gis.content.search(query=q, max_items=100)
-         if i.title == NAAM and i.type == "Map Service"]
-if len(items) > 1:
-    _stop(f"{len(items)} items met titel '{NAAM}': {[i.id for i in items]}")
-ITEM_ID = items[0].id if items else ""
+items = _zoek(NAAM)
+eigen = [i for i in items if i.owner == ACCOUNT]
+anderen = [i for i in items if i.owner != ACCOUNT]
+if len(eigen) > 1:
+    _stop(f"{len(eigen)} eigen items met titel '{NAAM}': {[i.id for i in eigen]}; overleg welke de juiste is")
+if anderen and not eigen:
+    _stop(f"'{NAAM}' bestaat al bij een andere eigenaar ({', '.join(sorted({i.owner for i in anderen}))}); "
+          f"overschrijven kan alleen de eigenaar. Overleg, of kies een andere NAAM")
+ITEM_ID = eigen[0].id if eigen else ""
 
+# 7. Server, servermap en servicenaam: bij overschrijven uit het bestaande item (moet exact gelijk zijn)
+if ITEM_ID:
+    pad = urlparse(eigen[0].url or "").path
+    if "/rest/services/" not in pad:
+        _stop(f"item {ITEM_ID} heeft geen service-URL: {eigen[0].url}")
+    voor, na = pad.split("/rest/services/", 1)
+    delen = [d for d in na.split("/") if d]
+    if len(delen) < 2 or delen[-1] != "MapServer":
+        _stop(f"onverwachte service-URL: {eigen[0].url}")
+    url_server = f"https://{urlparse(eigen[0].url).hostname}{voor}"
+    if url_server.lower() != SERVER.lower() or (delen[0] if len(delen) == 3 else "") != SERVERMAP:
+        print(f"LET OP: het item staat op {url_server} | map '{delen[0] if len(delen) == 3 else '(root)'}'; "
+              f"OMGEVINGEN zegt {SERVER} | '{SERVERMAP}'. Overschrijven gebruikt die van het item.")
+    SERVER = url_server
+    SERVERMAP = delen[0] if len(delen) == 3 else ""
+    DIENSTNAAM = delen[-2]
+else:
+    DIENSTNAAM = re.sub(r"_+", "_", re.sub(r"[^A-Za-z0-9_]", "_", NAAM)).strip("_")[:120]
+    if not DIENSTNAAM:
+        _stop(f"'{NAAM}' geeft geen geldige servicenaam (alleen letters, cijfers en _)")
+    if DIENSTNAAM != NAAM:
+        print(f"LET OP: servicenaam mag alleen letters, cijfers en _ bevatten: '{NAAM}' wordt '{DIENSTNAAM}'")
+        if _zoek(DIENSTNAAM):
+            _stop(f"er bestaat al een item '{DIENSTNAAM}'; vul NAAM daarmee in om te overschrijven")
+        NAAM = DIENSTNAAM
+
+# 8. Overzicht
 print(">>>", OMGEVING, "|", PORTAL, "| account:", ACCOUNT, "| medewerker:", MEDEWERKER)
-print("Project:", aprx.filePath, "| in Pro" if IN_PRO else "| buiten Pro (eerst opslaan in Pro!)")
-print("Kaart :", KAART, "| tabel:", TABEL, "| rijen:", arcpy.management.GetCount(tabellen[0])[0])
-print("Bron  :", tabellen[0].dataSource)
-print("Naam  :", NAAM, "|", SERVER, "/", SERVERMAP, "| portalmap:", PORTALMAP)
-print("Actie :", f"OVERSCHRIJVEN item {ITEM_ID}" if ITEM_ID else "NIEUWE publicatie")
+print("Versies:", " | ".join(f"{k} {v}" for k, v in VERSIES.items()))
+if IN_PRO:
+    print("Project:", aprx.filePath, "| in Pro")
+else:
+    opgeslagen = datetime.fromtimestamp(Path(aprx.filePath).stat().st_mtime)
+    print("Project:", aprx.filePath, f"| buiten Pro, opgeslagen {opgeslagen:%d-%m-%Y %H:%M} (eerst Ctrl+S in Pro!)")
+print("Kaart  :", KAART)
+for n, b in BRONNEN.items():
+    rijen = b["rijen"] if b["rijen"] is not None else ("-" if b["soort"] == "raster/overig" else "? (selectie actief)")
+    print(f"  {b['soort']:<6} {n}: {rijen} rijen | {b['bron']}")
+print("Actie  :", f"OVERSCHRIJVEN item {ITEM_ID}" if ITEM_ID else "NIEUWE publicatie")
+print("Naam   :", NAAM, "| service:", DIENSTNAAM, "|", SERVER, "/", SERVERMAP or "(root)", "| portalmap:", PORTALMAP)
 print("Feature access:", FEATURE_ACCESS, FEATURE_RECHTEN if FEATURE_ACCESS else "")
+for i in anderen:
+    print(f"LET OP: zelfde titel ook bij {i.owner}: {i.id}")
+print("ALLES KLOPT - door naar stap 1.")
 ```
 
 ---
@@ -173,7 +303,7 @@ check("Account", ACCOUNT, me.username if me else "ANONIEM - eerst aanmelden")
 aprx = arcpy.mp.ArcGISProject(globals().get("PROJECT") or "CURRENT")
 kaarten = [m for m in aprx.listMaps() if m.name == KAART]
 check("Kaart", KAART, kaarten[0].name if len(kaarten) == 1 else f"{len(kaarten)} kaarten met deze naam")
-if len(kaarten) == 1:
+if len(kaarten) == 1 and TABEL:
     tabellen = [t for t in kaarten[0].listTables() if t.name == TABEL]
     alle = [t.name for t in kaarten[0].listTables()]
     check("Tabel", TABEL, TABEL if tabellen else f"niet in kaart, wel: {alle}")
@@ -219,6 +349,7 @@ from urllib.parse import urlparse
 from arcgis.gis import GIS
 
 PROJECT_PAD = globals().get("PROJECT") or "CURRENT"   # in Pro: open project; in VS Code: pad uit stap 0
+DIENSTNAAM  = globals().get("DIENSTNAAM") or NAAM      # servicenaam op de server (bij overschrijven die van het item)
 VERBINDING  = globals().get("VERBINDING") or "home"    # in Pro "home", buiten Pro "pro"
 WERKMAP = Path(arcpy.mp.ArcGISProject(PROJECT_PAD).homeFolder) / "publiceren"
 ARCHIEF = WERKMAP / "archief"
@@ -301,14 +432,14 @@ def maak_pakket(overschrijven):
     kaarten = [m for m in aprx.listMaps() if m.name == KAART]
     if len(kaarten) != 1:
         raise RuntimeError(f"STOP: verwacht precies één kaart '{KAART}', gevonden: {len(kaarten)}")
-    d = kaarten[0].getWebLayerSharingDraft("FEDERATED_SERVER", "MAP_IMAGE", NAAM)
+    d = kaarten[0].getWebLayerSharingDraft("FEDERATED_SERVER", "MAP_IMAGE", DIENSTNAAM)
     d.federatedServerUrl = SERVER
     d.copyDataToServer = False
     d.overwriteExistingService = overschrijven
     d.checkUniqueIDAssignment = True
     d.serverFolder = SERVERMAP
     d.portalFolder = PORTALMAP
-    basis = f"{NAAM}_{datetime.now():%Y%m%d_%H%M%S}"
+    basis = f"{DIENSTNAAM}_{datetime.now():%Y%m%d_%H%M%S}"
     stam, n = basis, 2
     while (ARCHIEF / f"{stam}.sd").exists():
         stam, n = f"{basis}_{n}", n + 1
@@ -336,6 +467,19 @@ def maak_pakket(overschrijven):
         print("Waarschuwingen bij het maken van het pakket:\n" + waarschuwingen)
     print(f"Pakket: {sd.name} | type: {pakkettype(sddraft)}")
     return sd
+
+def tel_bron(obj):
+    """Aantal rijen zoals de service ze toont: met definition query, zonder invloed van een selectie.
+    None = niet te tellen zonder de selectie in Pro (maak de selectie leeg en draai opnieuw)."""
+    dq = (getattr(obj, "definitionQuery", "") or "").strip()
+    try:
+        if dq:
+            with arcpy.da.SearchCursor(obj.dataSource, ["OID@"], where_clause=dq) as c:
+                return sum(1 for _ in c)
+        return int(arcpy.management.GetCount(obj.dataSource)[0])
+    except Exception:
+        selectie = obj.getSelectionSet() if hasattr(obj, "getSelectionSet") else None
+        return None if selectie else int(arcpy.management.GetCount(obj)[0])
 
 def registreer(actie, item_id=""):
     pad = WERKMAP / "registratie.csv"
@@ -410,7 +554,7 @@ if overschrijven:
 elif zoek_titel(gis):
     raise RuntimeError("STOP: titel bestaat al - zet ITEM_ID in stap 0 om te overschrijven")
 
-print(f"PLAN: {'OVERSCHRIJVEN' if overschrijven else 'NIEUW'} {NAAM} -> {SERVER} | {SERVERMAP} | privé")
+print(f"PLAN: {'OVERSCHRIJVEN' if overschrijven else 'NIEUW'} {NAAM} (service {DIENSTNAAM}) -> {SERVER} | {SERVERMAP or '(root)'}")
 sd = maak_pakket(overschrijven)
 
 if not UITVOEREN:
@@ -439,7 +583,7 @@ else:
 
 ```text
 ## 4 – Nacontrole (leest alleen)
-Controleert item, toegang en het aantal rijen online tegen lokaal. Bij feature access ook de rechten en de toegang van de feature layer.
+Controleert item, toegang en per laag en tabel het aantal rijen online tegen lokaal (gekoppeld op naam). Bij feature access ook de rechten en de toegang van de feature layer.
 ```
 
 ## Stap 4 – code
@@ -456,16 +600,36 @@ if item is None:
 print(f"Item: {item.title} ({item.id}) | {item.type} | {item.owner}")
 print(f"URL: {item.url}\nToegang: {item.access}")
 
-_kaart = [m for m in arcpy.mp.ArcGISProject(PROJECT_PAD).listMaps() if m.name == KAART][0]
-_tab = [t for t in _kaart.listTables() if t.name == TABEL]
-if not _tab:
-    raise RuntimeError(f"STOP: tabel '{TABEL}' niet in kaart '{KAART}'")
-lokaal = int(arcpy.management.GetCount(_tab[0])[0])
+_kaarten = [m for m in arcpy.mp.ArcGISProject(PROJECT_PAD).listMaps() if m.name == KAART]
+if len(_kaarten) != 1:
+    raise RuntimeError(f"STOP: kaart '{KAART}' {len(_kaarten)}x gevonden")
+_namen = list(globals().get("BRONNEN") or ([TABEL] if TABEL else []))
+if not _namen:
+    raise RuntimeError("STOP: geen BRONNEN of TABEL; draai eerst stap 0")
+lokaal = {o.name: tel_bron(o) for o in list(_kaarten[0].listLayers()) + list(_kaarten[0].listTables())
+          if o.name in _namen and (not hasattr(o, "isFeatureLayer") or o.isFeatureLayer)}
 mil = MapImageLayer(item.url, gis=gis)
+online = {}
 for o in list(mil.layers or []) + list(mil.tables or []):
-    online = o.query(where="1=1", return_count_only=True)
-    status = ("GELIJK" if online == lokaal else "VERSCHIL") if o.properties.name == TABEL else "-"
-    print(f"{o.properties.name}: online={online}, lokaal={lokaal if status != '-' else '-'}, {status}")
+    try:
+        online[o.properties.name] = o.query(where="1=1", return_count_only=True)
+    except Exception:
+        online.setdefault(o.properties.name, None)   # groeplaag of raster: geen telling
+verschil = 0
+for naam in _namen:
+    l, o = lokaal.get(naam), online.get(naam, "ontbreekt")
+    if naam not in lokaal:
+        status = "geen telling (raster/overig)"
+    elif l is None:
+        status = "lokaal onbekend (selectie actief in Pro)"
+    elif o == "ontbreekt":
+        status = "ONTBREEKT ONLINE"; verschil += 1
+    else:
+        status = "GELIJK" if o == l else "VERSCHIL"; verschil += o != l
+    print(f"{naam}: online={o}, lokaal={l}, {status}")
+for naam in sorted(set(online) - set(_namen)):
+    print(f"{naam}: alleen online (groeplaag of extra laag), online={online[naam]}")
+print("Rijen:", "alles gelijk" if not verschil else f"{verschil} afwijking(en) - eerst uitzoeken")
 fs_items = [i for i in zoek_titel(gis, ACCOUNT) if i.type == "Feature Service"]
 if FEATURE_ACCESS:
     from arcgis.features import FeatureLayerCollection

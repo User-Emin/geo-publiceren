@@ -10,7 +10,7 @@ Gemaakt voor ArcGIS Pro 3.3, ArcGIS API for Python 2.3 en Python 3.11.
 
 | Bestand | Status | Gebruik |
 |---|---|---|
-| **`publiceren_cellen.md`** | **Getest in een echte omgeving** | De standaard. Kopieer de cellen van stap 0 tot en met 4 in een nieuw Pro-notebook en vul stap 0 in |
+| **`publiceren_cellen.md`** | **Getest in een echte omgeving**; de nieuwe automatische stap 0 en de nacontrole per laag zijn getest met een nagebootste omgeving | De standaard. Kopieer de cellen van stap 0 tot en met 4 in een nieuw Pro-notebook en vul stap 0 in |
 | **`relaties_cellen.md`** | Getest met een nagebootste portal | Overzicht van wat wat gebruikt (app → web map → service → laag), met kapotte verwijzingen en verwijzingen naar een andere omgeving. Maakt een HTML-pagina en JSON. Leest alleen |
 | `kladblok.md` | – | Tijdelijke stukjes tekst en code om te kopiëren |
 | `bibliotheek/` | Alleen getest met een nagebootste omgeving | Dezelfde werkwijze als losse functies (`.py`) met een instellingenbestand. Voor later, als meerdere mensen of projecten het gebruiken |
@@ -27,11 +27,18 @@ De cellen werken in een notebook **in Pro** én in **VS Code** met de Python van
 
 ## Werkwijze publiceren (publiceren_cellen.md)
 
-1. **Stap 0:** vul de instellingen in. `ITEM_ID` laat je leeg voor een nieuwe publicatie, en vul je in om te overschrijven.
+1. **Stap 0:** gebruik bij voorkeur de **automatische stap 0** (vervangt 0 en 0b). Je kiest alleen `BEDOELD` (`"OTA"` of `"PRD"`) en eventueel `NAAM`; `OMGEVINGEN` vul je één keer in. De cel leest de rest zelf en stopt met uitleg bij twijfel:
+   - project (in Pro het open project, in VS Code het enige `.aprx` in de map of één map dieper), portal, account en versies (Pro, `arcgis`, Python, Portal, rol, user type);
+   - **bedoeld tegen gelezen:** wijkt de portal waar Pro op is aangemeld af van `BEDOELD`, dan STOP. Productie alleen als jij `BEDOELD = "PRD"` zet;
+   - de kaart (alleen 2D-kaarten) en **alle lagen en tabellen** met aantallen (met definition query, zonder invloed van een selectie). Kapotte bronnen, lagen uit een service, `memory`-lagen en dubbele namen geven een STOP;
+   - het bestaande item, bij **alle eigenaren**: bestaat het alleen bij een ander account, dan STOP (overschrijven kan alleen de eigenaar);
+   - bij overschrijven komen **server, servermap en servicenaam uit het bestaande item**, want die moeten exact gelijk zijn. Bij een nieuwe publicatie wordt de servicenaam veilig gemaakt (alleen letters, cijfers en `_`).
+   
+   De handmatige stap 0 kan nog steeds: `ITEM_ID` leeg = nieuw, ingevuld = overschrijven.
 2. **Stap 1:** laadt de functies.
 3. **Stap 2:** controleert portal en account, en geeft advies: nieuw of overschrijven.
 4. **Stap 3:** maakt altijd eerst het pakket lokaal. Uploadt alleen bij `UITVOEREN = True`.
-5. **Stap 4:** nacontrole van item, toegang en aantallen online tegen lokaal.
+5. **Stap 4:** nacontrole van item, toegang en per laag en tabel het aantal rijen online tegen lokaal.
 
 Elk pakket wordt met tijdstempel bewaard in `publiceren/archief`. Elke upload komt in `publiceren/registratie.csv`. Er wordt nooit iets verwijderd.
 
@@ -49,7 +56,6 @@ Elk pakket wordt met tijdstempel bewaard in `publiceren/archief`. Elke upload ko
 |---|---|
 | Hosted feature layer of hosted table | Andere route: `HOSTING_SERVER` met `FEATURE`. De data wordt een kopie in de portal |
 | Terugzetten naar een vorige versie | Kan met elk gearchiveerd pakket van het type *vervanging*. Een cel volgt |
-| Nacontrole per laag | Vergelijkt nu één tabel (`TABEL`). Bij meerdere lagen moet het per laag |
 | Portalmap aanmaken of item verplaatsen | Het item komt nu in de hoofdmap als de portalmap nog niet bestaat |
 | Instellingen per omgeving (JSON) | Voor OTAP, zodat dezelfde code naar meerdere omgevingen kan |
 | Tabellen lezen en bewerken in de database | Met `arcpy.da` in een edit sessie, met proefstand en backup |
