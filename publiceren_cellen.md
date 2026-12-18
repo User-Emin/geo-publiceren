@@ -40,7 +40,7 @@ print("Instellingen geladen:", OMGEVING, "|", NAAM, "|", SERVER, "|", SERVERMAP,
 
 ```text
 ## 0 – Instellingen en omgevingscheck (automatisch, leest alleen)
-Jij kiest alleen BEDOELD (waar wil je heen: OTA of PRD) en eventueel NAAM. De rest leest de cel zelf: project, portal, account, versies, kaart, alle lagen en tabellen met aantallen, en of het item al bestaat (dan server, servermap en servicenaam van dat item). Klopt 'bedoeld' niet met waar Pro is aangemeld, of is er twijfel: STOP met uitleg, nooit gokken.
+Meestal hoef je niets in te vullen. De cel leest zelf: project, portal, account, versies, kaart, alle lagen en tabellen met aantallen, en of het item al bestaat (dan servicenaam, servermap, feature access en beschrijving/tags van dat item). BEDOELD leeg = volg de aanmelding in Pro, maar productie alleen met BEDOELD = "PRD". Bestaat het item al, dan uploadt stap 3 pas na OVERSCHRIJVEN = True. Bij twijfel: STOP met uitleg, nooit gokken.
 ```
 
 ## Stap 0 AUTOMATISCH – code
@@ -54,12 +54,14 @@ import arcpy, arcgis
 from arcgis.gis import GIS
 
 # ---- Jouw keuzes ----
-BEDOELD = "OTA"   # waar je NAARTOE wilt: "OTA" (test) of "PRD" (productie = bewuste keuze)
-NAAM    = ""      # leeg = de naam van de kaart (bestaat dat item al, dan wordt het overschreven)
+BEDOELD = ""      # leeg = volg de aanmelding in Pro (alleen test). Productie alleen met "PRD".
+NAAM    = ""      # leeg = de naam van de kaart
 KAART   = ""      # leeg = de enige 2D-kaart in het project
 PROJECT = ""      # leeg = in Pro het open project; in VS Code het enige .aprx in deze map (of één map dieper)
-FEATURE_ACCESS  = False
-FEATURE_RECHTEN = "Query"
+OVERSCHRIJVEN = False     # bestaat het item al: uploaden pas als dit True is
+FEATURE_ACCESS  = None    # None = overnemen van de bestaande service (nieuw: uit); True/False = zelf kiezen
+FEATURE_RECHTEN = None    # None = overnemen (nieuw: "Query" = alleen lezen)
+FEATURE_ACCESS_WIJZIGEN = False  # alleen True na afspraak met de eigenaar: bestaande feature access aan/uit of andere rechten
 
 # ---- Eén keer invullen per omgeving (hostnaam of volledige portal-URL mag allebei) ----
 OMGEVINGEN = {
@@ -139,10 +141,14 @@ leeg = [k for k, v in cfg.items() if "[" in str(v)]
 if leeg:
     _stop(f"OMGEVINGEN voor {PORTAL} is nog niet ingevuld: {leeg}")
 OMGEVING = _omgeving(cfg["OMGEVING"])
-if OMGEVING != _omgeving(BEDOELD):
-    _stop(f"je bedoelt {_omgeving(BEDOELD)}, maar Pro is aangemeld bij {OMGEVING} ({PORTAL}). "
+GEWENST = _omgeving(BEDOELD)
+if not GEWENST and OMGEVING == "PRD":
+    _stop(f"Pro is aangemeld bij PRODUCTIE ({PORTAL}). Wil je echt naar productie, zet dan BEDOELD = \"PRD\"; "
+          f"anders wissel je in Pro naar de testportal")
+if GEWENST and OMGEVING != GEWENST:
+    _stop(f"je bedoelt {GEWENST}, maar Pro is aangemeld bij {OMGEVING} ({PORTAL}). "
           f"Wissel in Pro van portal, of pas BEDOELD aan")
-BEVESTIG_PRD = OMGEVING == "PRD"   # PRD kan alleen als jij BEDOELD = "PRD" hebt gezet
+BEVESTIG_PRD = OMGEVING == "PRD"   # kan alleen als jij BEDOELD = "PRD" hebt gezet
 SERVER, SERVERMAP, PORTALMAP = cfg["SERVER"].rstrip("/"), cfg["SERVERMAP"], cfg["PORTALMAP"]
 ACCOUNT, MEDEWERKER = me.username, getpass.getuser()
 
@@ -244,7 +250,43 @@ else:
             _stop(f"er bestaat al een item '{DIENSTNAAM}'; vul NAAM daarmee in om te overschrijven")
         NAAM = DIENSTNAAM
 
-# 8. Overzicht
+# 8. Bestaand item: eigenschappen behouden en feature access overnemen of bewaken
+BEHOUD, BESTAAND_FA, BESTAANDE_RECHTEN = {}, False, ""
+if OVERSCHRIJVEN and not ITEM_ID:
+    _stop(f"OVERSCHRIJVEN = True, maar er is geen eigen item '{NAAM}'; controleer NAAM of KAART")
+if ITEM_ID:
+    it = eigen[0]
+    tags = getattr(it, "tags", None) or []
+    BEHOUD = {k: v for k, v in {"summary": getattr(it, "snippet", None), "description": getattr(it, "description", None),
+                                "tags": ", ".join(tags) if isinstance(tags, list) else tags,
+                                "credits": getattr(it, "accessInformation", None),
+                                "useLimitations": getattr(it, "licenseInfo", None)}.items() if v}
+    fs_url = it.url.rsplit("/MapServer", 1)[0] + "/FeatureServer"
+    fs_items = [i for i in gis.content.search(query=f"owner:{ACCOUNT} AND type:\"Feature Service\"", max_items=1000)
+                if (i.url or "").rstrip("/").lower() == fs_url.lower()]
+    try:
+        from arcgis.features import FeatureLayerCollection
+        caps = FeatureLayerCollection(fs_url, gis).properties.capabilities
+        BESTAAND_FA = True
+        BESTAANDE_RECHTEN = ",".join(sorted(r.strip() for r in str(caps).split(",") if r.strip()))
+    except Exception:
+        if fs_items:
+            _stop(f"er hoort een feature layer bij ({fs_items[0].id}), maar de rechten zijn niet te lezen; overleg eerst")
+if FEATURE_ACCESS is None:
+    FEATURE_ACCESS = BESTAAND_FA
+if FEATURE_RECHTEN is None:
+    FEATURE_RECHTEN = BESTAANDE_RECHTEN if BESTAAND_FA else "Query"
+if ITEM_ID and not FEATURE_ACCESS_WIJZIGEN:
+    if bool(FEATURE_ACCESS) != BESTAAND_FA:
+        _stop(f"de bestaande service heeft feature access {'AAN' if BESTAAND_FA else 'UIT'}, jij kiest "
+              f"{'AAN' if FEATURE_ACCESS else 'UIT'}. " + ("Overschrijven zou de feature layer weghalen en apps die hem "
+              "gebruiken breken. " if BESTAAND_FA else "") + "Laat FEATURE_ACCESS = None (overnemen), of na afspraak "
+              "FEATURE_ACCESS_WIJZIGEN = True")
+    if FEATURE_ACCESS and {r.strip() for r in FEATURE_RECHTEN.split(",")} != set(BESTAANDE_RECHTEN.split(",")):
+        _stop(f"bestaande rechten {BESTAANDE_RECHTEN}, jij kiest {FEATURE_RECHTEN}. Laat FEATURE_RECHTEN = None "
+              f"(overnemen), of na afspraak FEATURE_ACCESS_WIJZIGEN = True")
+
+# 9. Overzicht
 print(">>>", OMGEVING, "|", PORTAL, "| account:", ACCOUNT, "| medewerker:", MEDEWERKER)
 print("Versies:", " | ".join(f"{k} {v}" for k, v in VERSIES.items()))
 if IN_PRO:
@@ -256,9 +298,15 @@ print("Kaart  :", KAART)
 for n, b in BRONNEN.items():
     rijen = b["rijen"] if b["rijen"] is not None else ("-" if b["soort"] == "raster/overig" else "? (selectie actief)")
     print(f"  {b['soort']:<6} {n}: {rijen} rijen | {b['bron']}")
-print("Actie  :", f"OVERSCHRIJVEN item {ITEM_ID}" if ITEM_ID else "NIEUWE publicatie")
+if ITEM_ID:
+    print("Actie  : OVERSCHRIJVEN item", ITEM_ID, "(bevestigd)" if OVERSCHRIJVEN else
+          "<- upload pas na OVERSCHRIJVEN = True (proef mag nu al)")
+    print("Behoud :", ", ".join(BEHOUD) or "geen beschrijving/tags op het item")
+else:
+    print("Actie  : NIEUWE publicatie")
 print("Naam   :", NAAM, "| service:", DIENSTNAAM, "|", SERVER, "/", SERVERMAP or "(root)", "| portalmap:", PORTALMAP)
-print("Feature access:", FEATURE_ACCESS, FEATURE_RECHTEN if FEATURE_ACCESS else "")
+print("Feature access:", "AAN " + FEATURE_RECHTEN if FEATURE_ACCESS else "uit",
+      f"(bestaand: {'AAN ' + BESTAANDE_RECHTEN if BESTAAND_FA else 'uit'})" if ITEM_ID else "")
 for i in anderen:
     print(f"LET OP: zelfde titel ook bij {i.owner}: {i.id}")
 print("ALLES KLOPT - door naar stap 1.")
@@ -352,8 +400,10 @@ PROJECT_PAD = globals().get("PROJECT") or "CURRENT"   # in Pro: open project; in
 DIENSTNAAM  = globals().get("DIENSTNAAM") or NAAM      # servicenaam op de server (bij overschrijven die van het item)
 VERBINDING  = globals().get("VERBINDING") or "home"    # in Pro "home", buiten Pro "pro"
 WERKMAP = Path(arcpy.mp.ArcGISProject(PROJECT_PAD).homeFolder) / "publiceren"
-ARCHIEF = WERKMAP / "archief"
+ARCHIEF = WERKMAP / "archief"   # alleen wat echt geüpload is
+PROEF   = WERKMAP / "proef"     # proefpakketten; elke proef vervangt de vorige
 ARCHIEF.mkdir(parents=True, exist_ok=True)
+PROEF.mkdir(parents=True, exist_ok=True)
 
 def verbind():
     gis = GIS(VERBINDING)
@@ -372,7 +422,7 @@ def zoek_titel(gis, eigenaar=None):
     return [i for i in gis.content.search(query=q, max_items=1000)
             if i.title == NAAM and (eigenaar is None or i.owner == eigenaar)]
 
-TOEGESTANE_RECHTEN = {"Query", "Create", "Update", "Delete", "Editing", "Uploads", "Sync", "Extract"}
+TOEGESTANE_RECHTEN = {"Query", "Create", "Update", "Delete", "Editing", "Uploads", "Sync", "Extract", "ChangeTracking"}
 
 def _extensie(doc, naam):
     for t in doc.getElementsByTagName("TypeName"):
@@ -427,7 +477,7 @@ def pakkettype(sddraft):
     if "esriServiceDefinitionType_New" in t: return "nieuw"
     return "onbekend"
 
-def maak_pakket(overschrijven):
+def maak_pakket(overschrijven, proef=True):
     aprx = arcpy.mp.ArcGISProject(PROJECT_PAD)
     kaarten = [m for m in aprx.listMaps() if m.name == KAART]
     if len(kaarten) != 1:
@@ -439,11 +489,20 @@ def maak_pakket(overschrijven):
     d.checkUniqueIDAssignment = True
     d.serverFolder = SERVERMAP
     d.portalFolder = PORTALMAP
-    basis = f"{DIENSTNAAM}_{datetime.now():%Y%m%d_%H%M%S}"
-    stam, n = basis, 2
-    while (ARCHIEF / f"{stam}.sd").exists():
-        stam, n = f"{basis}_{n}", n + 1
-    sddraft, sd = ARCHIEF / f"{stam}.sddraft", ARCHIEF / f"{stam}.sd"
+    if overschrijven:   # Esri: bij overschrijven alle eigenschappen opnieuw meegeven, anders kunnen ze leeg worden
+        for veld, waarde in (globals().get("BEHOUD") or {}).items():
+            setattr(d, veld, waarde)
+    if proef:
+        map_, stam = PROEF, DIENSTNAAM
+        for ext in (".sd", ".sddraft"):
+            (map_ / f"{stam}{ext}").unlink(missing_ok=True)   # vorige proef van deze service vervangen
+    else:
+        map_ = ARCHIEF
+        basis = f"{DIENSTNAAM}_{datetime.now():%Y%m%d_%H%M%S}"
+        stam, n = basis, 2
+        while (map_ / f"{stam}.sd").exists():
+            stam, n = f"{basis}_{n}", n + 1
+    sddraft, sd = map_ / f"{stam}.sddraft", map_ / f"{stam}.sd"
     d.exportToSDDraft(str(sddraft))
     if FEATURE_ACCESS:
         zet_feature_access(sddraft, FEATURE_RECHTEN)
@@ -465,8 +524,44 @@ def maak_pakket(overschrijven):
     waarschuwingen = arcpy.GetMessages(1)
     if waarschuwingen:
         print("Waarschuwingen bij het maken van het pakket:\n" + waarschuwingen)
-    print(f"Pakket: {sd.name} | type: {pakkettype(sddraft)}")
+    print(f"Pakket: {sd.parent.name}/{sd.name} | type: {pakkettype(sddraft)}")
     return sd
+
+def _json_veilig(o):
+    if hasattr(o, "keys"):
+        return {k: o[k] for k in o.keys()}
+    if isinstance(o, (set, tuple)):
+        return list(o)
+    return str(o)
+
+def bewaar_voorfoto(gis, item):
+    """Leest alleen: legt item, delen en service-instellingen vast vóór het overschrijven."""
+    import json
+    velden = ["id", "title", "type", "owner", "access", "snippet", "description", "tags", "accessInformation",
+              "licenseInfo", "url", "typeKeywords", "extent", "spatialReference", "created", "modified"]
+    foto = {"moment": f"{datetime.now():%Y-%m-%d %H:%M:%S}", "omgeving": OMGEVING, "account": ACCOUNT,
+            "item": {v: getattr(item, v, None) for v in velden}, "fouten": []}
+    try:
+        foto["delen"] = item.shared_with
+    except Exception as e:
+        foto["fouten"].append(f"delen: {e}")
+    try:
+        from arcgis.mapping import MapImageLayer as _MIL
+    except ImportError:
+        from arcgis.layers import MapImageLayer as _MIL
+    try:
+        foto["mapserver"] = _MIL(item.url, gis=gis).properties
+    except Exception as e:
+        foto["fouten"].append(f"mapserver: {e}")
+    try:
+        from arcgis.features import FeatureLayerCollection
+        foto["featureserver"] = FeatureLayerCollection(item.url.rsplit("/MapServer", 1)[0] + "/FeatureServer", gis).properties
+    except Exception:
+        foto["featureserver"] = None   # geen feature access
+    pad = ARCHIEF / f"{DIENSTNAAM}_{datetime.now():%Y%m%d_%H%M%S}_voor.json"
+    pad.write_text(json.dumps(foto, default=_json_veilig, ensure_ascii=False, indent=1), encoding="utf-8")
+    print(f"Voor-foto: archief/{pad.name}" + (f" (let op: {foto['fouten']})" if foto["fouten"] else ""))
+    return pad
 
 def tel_bron(obj):
     """Aantal rijen zoals de service ze toont: met definition query, zonder invloed van een selectie.
@@ -538,7 +633,7 @@ else:
 
 ```text
 ## 3 – Publiceren of overschrijven
-Maakt altijd eerst het pakket lokaal (publiceert niets). Uploadt alleen bij UITVOEREN = True. Zet daarna UITVOEREN terug op False.
+Maakt altijd eerst het pakket lokaal (publiceert niets; proef in publiceren/proef). Uploadt alleen bij UITVOEREN = True, en bij overschrijven alleen als OVERSCHRIJVEN = True in stap 0. Vóór het overschrijven wordt een voor-foto van item en service bewaard. Zet daarna UITVOEREN terug op False.
 ```
 
 ## Stap 3 – code
@@ -553,13 +648,17 @@ if overschrijven:
         raise RuntimeError("STOP: ITEM_ID bestaat niet, of eigenaar/titel klopt niet")
 elif zoek_titel(gis):
     raise RuntimeError("STOP: titel bestaat al - zet ITEM_ID in stap 0 om te overschrijven")
+if UITVOEREN and overschrijven and not globals().get("OVERSCHRIJVEN", True):
+    raise RuntimeError("STOP: dit overschrijft een bestaand item; zet OVERSCHRIJVEN = True in stap 0 en draai 0 t/m 3 opnieuw")
 
 print(f"PLAN: {'OVERSCHRIJVEN' if overschrijven else 'NIEUW'} {NAAM} (service {DIENSTNAAM}) -> {SERVER} | {SERVERMAP or '(root)'}")
-sd = maak_pakket(overschrijven)
+sd = maak_pakket(overschrijven, proef=not UITVOEREN)
 
 if not UITVOEREN:
     print("PROEF: pakket gemaakt, niets geüpload.")
 else:
+    if overschrijven:
+        bewaar_voorfoto(gis, oud)
     try:
         arcpy.server.UploadServiceDefinition(str(sd), SERVER)
     except arcpy.ExecuteError:

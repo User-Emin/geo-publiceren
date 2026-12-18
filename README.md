@@ -27,12 +27,15 @@ De cellen werken in een notebook **in Pro** én in **VS Code** met de Python van
 
 ## Werkwijze publiceren (publiceren_cellen.md)
 
-1. **Stap 0:** gebruik bij voorkeur de **automatische stap 0** (vervangt 0 en 0b). Je kiest alleen `BEDOELD` (`"OTA"` of `"PRD"`) en eventueel `NAAM`; `OMGEVINGEN` vul je één keer in. De cel leest de rest zelf en stopt met uitleg bij twijfel:
+1. **Stap 0:** gebruik bij voorkeur de **automatische stap 0** (vervangt 0 en 0b). `OMGEVINGEN` vul je één keer in; daarna hoef je meestal niets in te vullen. De cel leest de rest zelf en stopt met uitleg bij twijfel:
    - project (in Pro het open project, in VS Code het enige `.aprx` in de map of één map dieper), portal, account en versies (Pro, `arcgis`, Python, Portal, rol, user type);
-   - **bedoeld tegen gelezen:** wijkt de portal waar Pro op is aangemeld af van `BEDOELD`, dan STOP. Productie alleen als jij `BEDOELD = "PRD"` zet;
+   - **bedoeld tegen gelezen:** `BEDOELD` leeg volgt de aanmelding in Pro, maar alleen op test. Staat Pro op productie, dan STOP tot jij bewust `BEDOELD = "PRD"` zet. Vul je `BEDOELD` in en wijkt de aanmelding af, dan ook STOP;
    - de kaart (alleen 2D-kaarten) en **alle lagen en tabellen** met aantallen (met definition query, zonder invloed van een selectie). Kapotte bronnen, lagen uit een service, `memory`-lagen en dubbele namen geven een STOP;
    - het bestaande item, bij **alle eigenaren**: bestaat het alleen bij een ander account, dan STOP (overschrijven kan alleen de eigenaar);
-   - bij overschrijven komen **server, servermap en servicenaam uit het bestaande item**, want die moeten exact gelijk zijn. Bij een nieuwe publicatie wordt de servicenaam veilig gemaakt (alleen letters, cijfers en `_`).
+   - bij overschrijven komen **server, servermap en servicenaam uit het bestaande item**, want die moeten exact gelijk zijn. Bij een nieuwe publicatie wordt de servicenaam veilig gemaakt (alleen letters, cijfers en `_`);
+   - **overschrijven alleen bewust:** bestaat het item al, dan mag de proef meteen, maar uploaden pas na `OVERSCHRIJVEN = True`;
+   - **feature access wordt overgenomen** van de bestaande service (`FEATURE_ACCESS = None`). Wijkt jouw keuze af (bijvoorbeeld uit terwijl er een feature layer is, wat apps zou breken), dan STOP. Bewust wijzigen alleen na afspraak met `FEATURE_ACCESS_WIJZIGEN = True`;
+   - **samenvatting, beschrijving, tags, credits en gebruiksbeperkingen** van het bestaande item gaan mee in het pakket, zodat ze bij overschrijven niet leeg worden.
    
    De handmatige stap 0 kan nog steeds: `ITEM_ID` leeg = nieuw, ingevuld = overschrijven.
 2. **Stap 1:** laadt de functies.
@@ -40,7 +43,16 @@ De cellen werken in een notebook **in Pro** én in **VS Code** met de Python van
 4. **Stap 3:** maakt altijd eerst het pakket lokaal. Uploadt alleen bij `UITVOEREN = True`.
 5. **Stap 4:** nacontrole van item, toegang en per laag en tabel het aantal rijen online tegen lokaal.
 
-Elk pakket wordt met tijdstempel bewaard in `publiceren/archief`. Elke upload komt in `publiceren/registratie.csv`. Er wordt nooit iets verwijderd.
+Wat er bewaard wordt (naast het Pro-project):
+
+| Map of bestand | Inhoud |
+|---|---|
+| `publiceren/proef/` | Het laatste proefpakket per service. Een nieuwe proef vervangt de vorige; er is niets mee geüpload |
+| `publiceren/archief/*.sd` en `.sddraft` | Elk pakket dat **echt geüpload** is, met tijdstempel. Een pakket van het type *vervanging* kan later teruggezet worden |
+| `publiceren/archief/*_voor.json` | **Voor-foto** vlak vóór elk overschrijven: itemgegevens, delen, en de instellingen van map- en feature service. Klein (KB's), ook voor services die eerder met de hand gepubliceerd zijn |
+| `publiceren/registratie.csv` | Eén regel per upload: naam, datum, tijd, omgeving, account, wat, item-ID |
+
+Er wordt in het archief nooit iets verwijderd. Let op: bij data uit een geregistreerde database (SDE) bevat een pakket alleen verwijzingen; terugzetten herstelt dan de kaart en instellingen, niet de rijen in de database.
 
 ## Wat het nu kan
 
