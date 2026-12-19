@@ -380,6 +380,10 @@ if ONGEBRUIKT:
     for i in alle:
         if groep_van(i) == "service":
             node_item(i)
+elif FOCUS:   # wat je zoekt hoort in beeld, ook als het (nog) nergens gebruikt wordt, bv. een net gepubliceerde service
+    for i in alle:
+        if groep_van(i) == "service" and FOCUS.lower() in str(i.title).lower():
+            node_item(i)
 
 gebruikt = Counter(d for (_, d) in links)
 for n in nodes.values():
@@ -568,7 +572,8 @@ function teken(kolommen, vis) {
   koppen.innerHTML = lijnen.innerHTML = knopen.innerHTML = "";
   document.getElementById("leeg").style.display = vis.size ? "none" : "block";
   kolommen.forEach((k, c) => { if (!k.length) return;
-    const t = el("text", {x: c * (KB + KOLAFSTAND), y: 30, class: "kop"}, koppen); t.textContent = `${KOLOMKOP[c]}  ·  ${k.length}`; });
+    const t = el("text", {x: c * (KB + KOLAFSTAND), y: 30, class: "kop"}, koppen); const mis = k.filter(id => knoop[id].group === "ontbrekend").length;
+    t.textContent = `${KOLOMKOP[c]}  ·  ${k.length - mis}` + (mis ? `  (+${mis} niet gevonden)` : ""); });
   D.links.forEach(l => {
     if (!vis.has(l.s) || !vis.has(l.t)) return;
     const a = POS[l.s], b = POS[l.t], ya = a.y + H / 2, yb = b.y + H / 2;
