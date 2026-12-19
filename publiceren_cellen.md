@@ -926,6 +926,10 @@ Stopt bij een verkeerde portal of een verkeerd account. Zegt of het nieuw public
 ## Stap 2 – code
 
 ```python
+_mist = [n for n in ("verbind", "zoek_titel", "ACCOUNT", "ITEM_ID") if n not in globals()]
+if _mist:
+    raise RuntimeError(f"STOP: {', '.join(_mist)} ontbreekt - de kernel is waarschijnlijk opnieuw gestart. "
+                       "Draai eerst stap 0 en 1 van boven naar beneden.")
 gis = verbind()
 me = gis.users.me
 print(f"Verbonden: {gis.url} | {me.username} | {me.role}")
@@ -964,6 +968,11 @@ Maakt altijd eerst het pakket lokaal (publiceert niets; proef in publiceren/proe
 ```python
 UITVOEREN = False
 DATA_KOPIEREN = False   # True alleen na afspraak: niet-geregistreerde data wordt dan naar de server gekopieerd
+
+_mist = [n for n in ("gis", "maak_pakket", "zoek_titel", "ITEM_ID", "NAAM") if n not in globals()]
+if _mist:
+    raise RuntimeError(f"STOP: {', '.join(_mist)} ontbreekt - de kernel is waarschijnlijk opnieuw gestart. "
+                       "Draai eerst stap 0, 1 en 2 van boven naar beneden.")
 
 overschrijven = bool(ITEM_ID)
 if overschrijven:
@@ -1012,6 +1021,10 @@ Controleert item, toegang en per laag en tabel het aantal rijen online tegen lok
 ## Stap 4 – code
 
 ```python
+_mist = [n for n in ("gis", "ITEM_ID", "KAART", "PROJECT_PAD", "tel_bron") if n not in globals()]
+if _mist:
+    raise RuntimeError(f"STOP: {', '.join(_mist)} ontbreekt - de kernel is waarschijnlijk opnieuw gestart. "
+                       "Draai eerst stap 0, 1 en 2 van boven naar beneden.")
 try:
     from arcgis.mapping import MapImageLayer
 except ImportError:
