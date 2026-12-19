@@ -632,6 +632,11 @@ Niet aanpassen. Definieert de controles, het pakket maken, uploaden en registrer
 ## Stap 1 – code
 
 ```python
+_mist = [n for n in ("NAAM", "KAART", "SERVER", "OMGEVING", "ACCOUNT") if n not in globals()]
+if _mist:
+    raise RuntimeError(f"STOP: {', '.join(_mist)} ontbreekt - draai eerst stap 0 (tot ALLES KLOPT). "
+                       "Na een herstart van de kernel altijd van boven naar beneden.")
+
 import arcpy, csv, json, re
 import xml.dom.minidom as DOM
 from pathlib import Path
