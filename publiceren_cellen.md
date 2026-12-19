@@ -638,6 +638,10 @@ ANALYSE_HULP = {
              "(beheer/collega), of gebruik data uit een al geregistreerde bron. Het script kopieert bewust geen data.",
     "00232": "feature access vereist data uit een database die geregistreerd is bij de server. "
              "Zet FEATURE_ACCESS uit, of gebruik een geregistreerde database.",
+    "24011": "laagdata is niet geregistreerd bij de server en wordt bij uploaden GEKOPIEERD (momentopname, niet live). "
+             "Alleen uploaden met DATA_KOPIEREN = True in stap 3, na afspraak; anders de bron laten registreren.",
+    "24012": "tabeldata is niet geregistreerd bij de server en wordt bij uploaden GEKOPIEERD (momentopname, niet live). "
+             "Alleen uploaden met DATA_KOPIEREN = True in stap 3, na afspraak; anders de bron laten registreren.",
     "24078": "deze laag (meestal een basiskaart of webdienst) gaat niet mee in de service. Normaal voor een "
              "basiskaart; de webkaart voegt die zelf toe. Is het een laag die wél mee moet, kies dan een andere bron.",
     "00374": "vaste laagnummers staan uit. Het script zet dit zelf aan; komt dit toch terug, zet in Pro "
@@ -745,6 +749,16 @@ def _maak_pakket_uit(kaart, overschrijven, proef):
     waarschuwingen = arcpy.GetMessages(1)
     if waarschuwingen:
         print("Waarschuwingen bij het maken van het pakket (geen blokkade):\n" + analyse_uitleg(waarschuwingen))
+    # Esri kopieert niet-geregistreerde data toch naar de server (24011/24012), ook met copyDataToServer = False
+    kopie = [c for c in ("24011", "24012") if f'"{c}"' in (waarschuwingen or "")]
+    if kopie:
+        if proef:
+            print(f"LET OP ({', '.join(kopie)}): bij een echte upload wordt data naar de server gekopieerd. "
+                  "Dat kan pas met DATA_KOPIEREN = True in stap 3.")
+        elif not globals().get("DATA_KOPIEREN", False):
+            raise RuntimeError(f"STOP ({', '.join(kopie)}): de data zou naar de server gekopieerd worden "
+                               "(momentopname, niet live). Er is niets geüpload. Zet na afspraak DATA_KOPIEREN = True "
+                               "in stap 3, of laat de bron registreren als data store.")
     print(f"Pakket: {sd.parent.name}/{sd.name} | type: {pakkettype(sddraft)}")
     return sd
 
@@ -861,6 +875,7 @@ Maakt altijd eerst het pakket lokaal (publiceert niets; proef in publiceren/proe
 
 ```python
 UITVOEREN = False
+DATA_KOPIEREN = False   # True alleen na afspraak: niet-geregistreerde data wordt dan naar de server gekopieerd
 
 overschrijven = bool(ITEM_ID)
 if overschrijven:
