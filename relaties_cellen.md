@@ -59,7 +59,10 @@ if _gis.users.me is None:
 PORTAL = _host(_gis.url)
 bekend = {_host(k): v for k, v in OMGEVINGEN.items() if _host(k)}
 if PORTAL not in bekend:
-    raise RuntimeError(f"STOP - Pro is aangemeld bij {PORTAL}; voeg '{PORTAL}' toe aan OMGEVINGEN")
+    raise RuntimeError(f"STOP - Pro is aangemeld bij {PORTAL}, maar die staat niet in OMGEVINGEN "
+                       f"(nog [ ]-plekken?). Zet bij 'Jouw keuzes' bijvoorbeeld:\n"
+                       f'    OMGEVINGEN = {{"{PORTAL}": "OTA", "[PRD-PORTAL-HOSTNAAM]": "PRD"}}\n'
+                       f"met de echte productie-hostnaam op de tweede plek, en draai opnieuw.")
 OMGEVING = bekend[PORTAL]
 ANDERE_OMGEVING = sorted(h for h in bekend if h != PORTAL)
 UITVOERMAP = Path.home() / "Documents" / "geo-uitvoer" / "relaties"
