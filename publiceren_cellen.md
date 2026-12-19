@@ -41,8 +41,9 @@ Draai na de controlecel. Leest uit je bestaande items op welke server(s) en in w
 ## Hulp: server en mappen – code
 
 ```python
+import re
 from urllib.parse import urlparse
-from collections import Counter
+from collections import Counter, defaultdict
 from arcgis.gis import GIS
 
 gis = GIS("pro")
@@ -51,27 +52,29 @@ if me is None:
     raise RuntimeError("STOP - anoniem: eerst Sign in in ArcGIS Pro")
 print("Portal :", gis.url, "| account:", me.username)
 
-items = gis.content.search(query=f"owner:{me.username}", max_items=100)
-servers, mappen = Counter(), Counter()
+TEST = re.compile(r"test|demo|poc|proef|sandbox|tijdelijk|tmp", re.I)
+def _markeer(namen):
+    return ", ".join(f"*{n}*" if TEST.search(n) else n for n in namen)
+
+items = gis.content.search(query=f"owner:{me.username}", max_items=1000)
+per_server = defaultdict(Counter)       # server -> servermap -> aantal services
 for it in items:
     url = getattr(it, "url", "") or ""
     if "/rest/services/" not in url or not url.rstrip("/").endswith(("MapServer", "FeatureServer")):
         continue
     voor, na = urlparse(url).path.split("/rest/services/", 1)
     delen = [d for d in na.split("/") if d]
-    servers[f"https://{urlparse(url).hostname}{voor}"] += 1
-    mappen[delen[0] if len(delen) == 3 else "(root)"] += 1
+    per_server[f"https://{urlparse(url).hostname}{voor}"][delen[0] if len(delen) == 3 else "(root)"] += 1
 
-print("\nSERVER (federated server) uit je bestaande services:")
-for s, n in servers.most_common():
-    print(f"  {s}   ({n} services)")
-print("\nSERVERMAP (map op de server):")
-for m, n in mappen.most_common():
-    print(f"  {m}   ({n} services)")
-print("\nPORTALMAP (mappen in My Content van", me.username + "):")
-for f in (me.folders or []):
-    print("  ", f.get("title") if isinstance(f, dict) else getattr(f, "name", f))
-if not servers:
+print(f"\n{len(items)} items van {me.username} bekeken" + (" (max bereikt!)" if len(items) >= 1000 else ""))
+print("SERVER -> SERVERMAP (aantal services); *naam* = lijkt een test/demo-map:")
+for server, mappen in sorted(per_server.items()):
+    print(f"\n  {server}  ({sum(mappen.values())} services)")
+    print("    " + _markeer(f"{m} ({n})" for m, n in sorted(mappen.items(), key=lambda x: x[0].lower())))
+mapnamen = sorted((f.get("title") if isinstance(f, dict) else getattr(f, "name", str(f))) for f in (me.folders or []))
+print(f"\nPORTALMAP ({len(mapnamen)} mappen in My Content van {me.username}):")
+print("    " + _markeer(mapnamen))
+if not per_server:
     print("\nGeen services van dit account gevonden: vraag je collega de federated server-URL.")
 ```
 
