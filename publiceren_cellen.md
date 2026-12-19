@@ -41,41 +41,49 @@ Draai na de controlecel. Leest uit je bestaande items op welke server(s) en in w
 ## Hulp: server en mappen – code
 
 ```python
-import re
+import re, textwrap
 from urllib.parse import urlparse
-from collections import Counter, defaultdict
+from collections import Counter
 from arcgis.gis import GIS
 
 gis = GIS("pro")
 me = gis.users.me
 if me is None:
     raise RuntimeError("STOP - anoniem: eerst Sign in in ArcGIS Pro")
+HOST = urlparse(gis.url).hostname
 print("Portal :", gis.url, "| account:", me.username)
 
 TEST = re.compile(r"test|demo|poc|proef|sandbox|tijdelijk|tmp", re.I)
-def _markeer(namen):
-    return ", ".join(f"*{n}*" if TEST.search(n) else n for n in namen)
+def _toon(namen):
+    namen = sorted(namen, key=str.lower)
+    tekst = ", ".join(f"*{n}*" if TEST.search(n) else n for n in namen)
+    print(textwrap.fill(tekst, 100, initial_indent="    ", subsequent_indent="    "))
+    proef = [n for n in namen if TEST.search(n)]
+    print("    -> test/demo-achtig:", ", ".join(proef) if proef else "geen")
 
-items = gis.content.search(query=f"owner:{me.username}", max_items=1000)
-per_server = defaultdict(Counter)       # server -> servermap -> aantal services
-for it in items:
+# 1. Welke servers van DEZE portal komen voor in je services (externe servers tellen niet mee)
+servers = Counter()
+for it in gis.content.search(query=f"owner:{me.username}", max_items=1000):
     url = getattr(it, "url", "") or ""
-    if "/rest/services/" not in url or not url.rstrip("/").endswith(("MapServer", "FeatureServer")):
-        continue
-    voor, na = urlparse(url).path.split("/rest/services/", 1)
-    delen = [d for d in na.split("/") if d]
-    per_server[f"https://{urlparse(url).hostname}{voor}"][delen[0] if len(delen) == 3 else "(root)"] += 1
+    if "/rest/services/" in url and urlparse(url).hostname == HOST:
+        servers[f"https://{HOST}{urlparse(url).path.split('/rest/services/', 1)[0]}"] += 1
 
-print(f"\n{len(items)} items van {me.username} bekeken" + (" (max bereikt!)" if len(items) >= 1000 else ""))
-print("SERVER -> SERVERMAP (aantal services); *naam* = lijkt een test/demo-map:")
-for server, mappen in sorted(per_server.items()):
-    print(f"\n  {server}  ({sum(mappen.values())} services)")
-    print("    " + _markeer(f"{m} ({n})" for m, n in sorted(mappen.items(), key=lambda x: x[0].lower())))
-mapnamen = sorted((f.get("title") if isinstance(f, dict) else getattr(f, "name", str(f))) for f in (me.folders or []))
+# 2. Per server de echte mappenlijst van de server zelf (volledig, geen grens van 1000 items)
+for server in sorted(servers):
+    try:
+        info = gis._con.get(f"{server}/rest/services", {"f": "json"})
+        mappen = [m for m in info.get("folders", []) if m not in ("System", "Utilities")]
+        print(f"\nSERVER {server}  ({len(info.get('services', []))} services in root, {len(mappen)} mappen)")
+    except Exception as fout:
+        print(f"\nSERVER {server}: mappen niet op te vragen ({type(fout).__name__}); vraag je collega")
+        continue
+    _toon(mappen)
+
+mapnamen = [(f.get("title") if isinstance(f, dict) else getattr(f, "name", str(f))) for f in (me.folders or [])]
 print(f"\nPORTALMAP ({len(mapnamen)} mappen in My Content van {me.username}):")
-print("    " + _markeer(mapnamen))
-if not per_server:
-    print("\nGeen services van dit account gevonden: vraag je collega de federated server-URL.")
+_toon(mapnamen)
+if not servers:
+    print("\nGeen services van deze portal gevonden: vraag je collega de federated server-URL.")
 ```
 
 ---
