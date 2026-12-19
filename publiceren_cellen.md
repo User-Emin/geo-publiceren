@@ -1007,8 +1007,9 @@ else:
     else:
         gevonden = [i for i in zoek_titel(gis, ACCOUNT) if i.type == "Map Service"]
         item = gevonden[0] if gevonden else None
-        print("Nieuw item-ID:", item.id if item else "nog niet gevonden",
-              "<- zet dit als ITEM_ID in stap 0")
+        if item:
+            ITEM_ID = item.id   # stap 4 kan meteen; stap 0 vindt het item bij opnieuw draaien ook zelf
+        print("Nieuw item-ID:", item.id if item else "nog niet gevonden (draai stap 0 opnieuw)")
     if item:
         print(f"URL: {item.url}\nToegang: {item.access}")
     registreer("overschreven" if overschrijven else "eerste publicatie", item.id if item else "")
@@ -1035,9 +1036,12 @@ try:
 except ImportError:
     from arcgis.layers import MapImageLayer
 
+if not ITEM_ID:
+    raise RuntimeError("STOP: er is nog geen item om te controleren (ITEM_ID leeg). Eerst publiceren in stap 3 "
+                       "met UITVOEREN = True; daarna stap 4.")
 item = gis.content.get(ITEM_ID)
 if item is None:
-    raise RuntimeError("STOP: ITEM_ID ontbreekt of bestaat niet")
+    raise RuntimeError("STOP: ITEM_ID bestaat niet (meer) of je hebt geen toegang")
 print(f"Item: {item.title} ({item.id}) | {item.type} | {item.owner}")
 print(f"URL: {item.url}\nToegang: {item.access}")
 
