@@ -345,7 +345,17 @@ def _zoek(titel):
 if not NAAM:
     standaard = re.fullmatch(r"(map|kaart)\s*\d*", KAART.strip(), re.IGNORECASE)
     if standaard:
-        _stop(f"de kaart heet '{KAART}' (standaardnaam); geef de kaart in Pro een echte naam of vul NAAM in")
+        # Naam = blijvende titel en service-URL: niet raden, wel een voorstel doen en de inhoud laten zien
+        print(f"Kaart '{KAART}' bevat:")
+        for n, b in BRONNEN.items():
+            print(f"  {b['soort']:<6} {n}: {'-' if b['rijen'] is None else b['rijen']} rijen")
+        voorstel = re.sub(r"_+", "_", re.sub(r"[^A-Za-z0-9_]", "_", Path(aprx.filePath).stem)).strip("_")[:120]
+        bezet = _zoek(voorstel) if voorstel else []
+        status = ("bestaat al bij " + ", ".join(sorted({i.owner for i in bezet}))) if bezet else "nog vrij"
+        _stop(f"de kaart heet '{KAART}' (standaardnaam van Pro). De naam wordt de blijvende titel en service-URL, "
+              f"dus die kies je zelf. Voorstel uit de projectnaam ({status}):\n    NAAM = \"{voorstel}\"\n"
+              f"Plak die regel bij 'Jouw keuzes' (of een eigen naam) en draai opnieuw. De kaart hernoemen in Pro kan ook, "
+              f"maar wijzigt het project.")
     NAAM = KAART
 items = _zoek(NAAM)
 eigen = [i for i in items if i.owner == ACCOUNT]
