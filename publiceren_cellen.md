@@ -627,6 +627,8 @@ ANALYSE_HULP = {
              "(beheer/collega), of gebruik data uit een al geregistreerde bron. Het script kopieert bewust geen data.",
     "00232": "feature access vereist data uit een database die geregistreerd is bij de server. "
              "Zet FEATURE_ACCESS uit, of gebruik een geregistreerde database.",
+    "24078": "deze laag (meestal een basiskaart of webdienst) gaat niet mee in de service. Normaal voor een "
+             "basiskaart; de webkaart voegt die zelf toe. Is het een laag die wél mee moet, kies dan een andere bron.",
     "00374": "vaste laagnummers staan uit. Het script zet dit zelf aan; komt dit toch terug, zet in Pro "
              "Kaarteigenschappen > Algemeen > 'Allow assignment of unique numeric IDs' aan en sla op.",
 }
@@ -731,7 +733,7 @@ def _maak_pakket_uit(kaart, overschrijven, proef):
                            + analyse_uitleg(arcpy.GetMessages(2))) from None
     waarschuwingen = arcpy.GetMessages(1)
     if waarschuwingen:
-        print("Waarschuwingen bij het maken van het pakket:\n" + waarschuwingen)
+        print("Waarschuwingen bij het maken van het pakket (geen blokkade):\n" + analyse_uitleg(waarschuwingen))
     print(f"Pakket: {sd.parent.name}/{sd.name} | type: {pakkettype(sddraft)}")
     return sd
 
