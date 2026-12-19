@@ -14,23 +14,58 @@ Elke stap heeft twee blokken: eerst de **uitleg** (tekstcel, Markdown), dan de *
 ## Stap 0 – uitleg
 
 ```text
-## 0 – Instellingen
-Pas alleen deze cel aan. Altijd eerst draaien, ook na heropenen. FOCUS leeg = hele portal; met een deel van een titel = alleen wat daarmee samenhangt. ANDERE_OMGEVING = hostnamen die als "andere omgeving" gemarkeerd worden.
+## 0 – Instellingen en verbinding (automatisch, leest alleen)
+Meestal hoef je alleen FOCUS te kiezen (leeg = hele portal). De cel leest zelf waar Pro is aangemeld (in Pro en in VS Code), welke omgeving dat is en welke omgeving "de andere" is. OMGEVINGEN vul je één keer in. Uitvoer gaat naar Documenten\geo-uitvoer\relaties, buiten git.
 ```
 
 ## Stap 0 – code
 
 ```python
-OMGEVING        = "[OMGEVING]"                  # komt in de titel, bv. PRD
-PORTAL          = "[PORTAL-HOSTNAAM]"           # de portal waarmee Pro verbonden moet zijn
-ANDERE_OMGEVING = ["[HOSTNAAM ANDERE OMGEVING]"]  # verwijzingen hierheen worden rood gemarkeerd
-EIGEN_HOSTS     = []                            # extra hostnamen die bij deze omgeving horen
-FOCUS           = ""                            # leeg = alles, of een deel van een titel
-MET_DATA        = True                          # lagen en tabellen uit de web maps tonen
-BASISKAARTEN    = False                         # basiskaartlagen meenemen
-ONGEBRUIKT      = False                         # ook laag-items tonen die nergens gebruikt worden
-MAX_ITEMS       = 10000
-print("Instellingen geladen:", OMGEVING, "|", PORTAL, "| focus:", FOCUS or "alles")
+from pathlib import Path
+from urllib.parse import urlparse
+import arcpy
+from arcgis.gis import GIS
+
+# ---- Jouw keuzes ----
+FOCUS        = ""      # leeg = hele portal, of een deel van een titel
+MET_DATA     = True    # lagen en tabellen uit de web maps tonen
+BASISKAARTEN = False   # basiskaartlagen meenemen
+ONGEBRUIKT   = False   # ook laag-items tonen die nergens gebruikt worden
+MAX_ITEMS    = 10000
+
+# ---- Eén keer invullen: hostnaam (of URL) van elke portal -> naam van de omgeving ----
+OMGEVINGEN  = {"[TEST-PORTAL-HOSTNAAM]": "OTA", "[PRD-PORTAL-HOSTNAAM]": "PRD"}
+EIGEN_HOSTS = []       # extra hostnamen die bij de huidige omgeving horen (bv. een aparte serverhost)
+
+# ---- Vanaf hier niets aanpassen ----
+def _host(waarde):
+    w = str(waarde or "").strip().lower()
+    if "[" in w:
+        return ""
+    try:
+        return (urlparse(w if "://" in w else "https://" + w).hostname or "").strip(".")
+    except ValueError:
+        return ""
+
+try:
+    arcpy.mp.ArcGISProject("CURRENT")
+    IN_PRO = True
+except OSError:
+    IN_PRO = False
+VERBINDING = "home" if IN_PRO else "pro"
+_gis = GIS(VERBINDING)
+if _gis.users.me is None:
+    raise RuntimeError("STOP - anoniem: meld je eerst aan in ArcGIS Pro (rechtsboven, actieve portal)")
+PORTAL = _host(_gis.url)
+bekend = {_host(k): v for k, v in OMGEVINGEN.items() if _host(k)}
+if PORTAL not in bekend:
+    raise RuntimeError(f"STOP - Pro is aangemeld bij {PORTAL}; voeg '{PORTAL}' toe aan OMGEVINGEN")
+OMGEVING = bekend[PORTAL]
+ANDERE_OMGEVING = sorted(h for h in bekend if h != PORTAL)
+UITVOERMAP = Path.home() / "Documents" / "geo-uitvoer" / "relaties"
+print(f">>> {OMGEVING} | {PORTAL} | account: {_gis.users.me.username} | {'in Pro' if IN_PRO else 'buiten Pro (VS Code)'}")
+print("Andere omgeving (rood):", ", ".join(ANDERE_OMGEVING) or "-", "| focus:", FOCUS or "alles")
+print("Uitvoermap:", UITVOERMAP, "(buiten git)")
 ```
 
 ---
@@ -53,7 +88,8 @@ from urllib.parse import urlparse
 import arcpy
 from arcgis.gis import GIS
 
-UITVOERMAP = Path(arcpy.mp.ArcGISProject(globals().get("PROJECT") or "CURRENT").homeFolder) / "relaties"
+UITVOERMAP = Path(globals().get("UITVOERMAP") or
+                  Path(arcpy.mp.ArcGISProject(globals().get("PROJECT") or "CURRENT").homeFolder) / "relaties")
 UITVOERMAP.mkdir(parents=True, exist_ok=True)
 
 GROEPEN = [  # Okabe-Ito-kleuren (ook goed bij kleurenblindheid)
@@ -362,7 +398,7 @@ if niet_gelezen:
 
 ```text
 ## 4 – Pagina en JSON opslaan
-Schrijft relaties\relaties_<omgeving>_<datum>.html en .json in de projectmap. Open de HTML met een dubbelklik. Bevat interne namen: niet openbaar delen.
+Schrijft relaties_<omgeving>_<datum>.html en .json in de uitvoermap uit stap 0 (Documenten\geo-uitvoer\relaties, buiten git). Open de HTML met een dubbelklik. Bevat interne namen: niet openbaar delen.
 ```
 
 ## Stap 4 – code

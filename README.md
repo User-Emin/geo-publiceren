@@ -11,7 +11,7 @@ Gemaakt voor ArcGIS Pro 3.3, ArcGIS API for Python 2.3 en Python 3.11.
 | Bestand | Status | Gebruik |
 |---|---|---|
 | **`publiceren_cellen.md`** | **Getest in een echte omgeving**; de nieuwe automatische stap 0 en de nacontrole per laag zijn getest met een nagebootste omgeving | De standaard. Kopieer de cellen van stap 0 tot en met 4 in een nieuw Pro-notebook en vul stap 0 in |
-| **`relaties_cellen.md`** | Getest met een nagebootste portal | Overzicht van wat wat gebruikt (app → web map → service → laag), met kapotte verwijzingen en verwijzingen naar een andere omgeving. Maakt een HTML-pagina en JSON. Leest alleen |
+| **`relaties_cellen.md`** | Getest met een nagebootste portal (in Pro en in VS Code) | Overzicht van wat wat gebruikt (app → web map → service → laag), met kapotte verwijzingen en verwijzingen naar een andere omgeving. Maakt een HTML-pagina en JSON. Leest alleen |
 | `kladblok.md` | – | Tijdelijke stukjes tekst en code om te kopiëren |
 | `bibliotheek/` | Alleen getest met een nagebootste omgeving | Dezelfde werkwijze als losse functies (`.py`) met een instellingenbestand. Voor later, als meerdere mensen of projecten het gebruiken |
 
