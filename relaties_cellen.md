@@ -424,7 +424,7 @@ if niet_gelezen:
 
 ```text
 ## 4 – Pagina en JSON opslaan
-Schrijft relaties_<omgeving>_<datum>.html en .json in de uitvoermap uit stap 0 (Documenten\geo-uitvoer\relaties, buiten git). Open de HTML met een dubbelklik. Bevat interne namen: niet openbaar delen.
+Schrijft relaties_<omgeving>_<datum>.html en .json in de uitvoermap uit stap 0 (Documenten\geo-uitvoer\relaties, buiten git). De pagina toont de keten van links naar rechts (apps, web maps, services, data); klik een item voor de hele keten en wat het raakt. Werkt zonder internet; 3D is optioneel. Bevat interne namen: niet openbaar delen.
 ```
 
 ## Stap 4 – code
@@ -433,37 +433,62 @@ Schrijft relaties_<omgeving>_<datum>.html en .json in de uitvoermap uit stap 0 (
 HTML = r"""<!DOCTYPE html>
 <html lang="nl"><head><meta charset="utf-8"><title>Relaties __TITEL__</title>
 <style>
-body{margin:0;font-family:"Segoe UI",Arial,sans-serif;font-size:13px;color:#1f2328;background:#fff;overflow:hidden}
-.paneel{position:absolute;top:10px;max-height:calc(100vh - 22px);overflow:auto;background:rgba(255,255,255,.97);
-border:1px solid #d0d7de;border-radius:8px;padding:10px 12px;z-index:2;box-shadow:0 1px 4px rgba(0,0,0,.08)}
-#links{left:10px;width:310px}#rechts{right:10px;width:330px;display:none}
-h1{font-size:16px;margin:0 0 2px}h2{font-size:13px;margin:12px 0 4px}.meta{color:#57606a}
-.rij{display:flex;align-items:center;gap:6px;margin:2px 0;cursor:pointer;user-select:none}.rij.uit{opacity:.35}
-.bol{width:11px;height:11px;border-radius:50%;flex:none;border:1px solid rgba(0,0,0,.25)}
-input[type=search]{width:100%;box-sizing:border-box;padding:5px 7px;border:1px solid #d0d7de;border-radius:5px}
-button{font-size:12px;margin:4px 4px 0 0;padding:3px 9px;border:1px solid #d0d7de;background:#f6f8fa;border-radius:5px;cursor:pointer}
-.rood{color:#b3261e}.naam{color:#0969da;cursor:pointer;overflow-wrap:anywhere}.naam:hover{text-decoration:underline}
-ul{margin:2px 0 6px 16px;padding:0}li{margin:1px 0}
-table{border-collapse:collapse;width:100%;font-size:12px;table-layout:fixed}td{border-bottom:1px solid #eee;padding:3px 4px;vertical-align:top;overflow-wrap:anywhere}td:first-child{width:92px}
-.label{display:inline-block;padding:0 5px;border-radius:8px;background:#ffebe9;color:#b3261e;font-size:11px;margin-right:3px}
-#fout{display:none;position:absolute;left:340px;right:360px;top:10px;padding:12px;background:#fff4f4;border:1px solid #f5c2c7;border-radius:8px;z-index:2}
-dd{margin:0 0 6px 0;word-break:break-all}dt{color:#57606a;font-size:11px}
+:root{--rand:#d0d7de;--tekst:#1f2328;--stil:#57606a;--blauw:#0969da;--rood:#cf222e}
+*{box-sizing:border-box}
+body{margin:0;font-family:"Segoe UI",system-ui,Arial,sans-serif;font-size:13px;color:var(--tekst);background:#f6f8fa;overflow:hidden}
+.paneel{position:absolute;top:12px;max-height:calc(100vh - 24px);overflow:auto;background:#fff;border:1px solid var(--rand);
+border-radius:10px;padding:12px 14px;z-index:3;box-shadow:0 2px 10px rgba(31,35,40,.06)}
+#links{left:12px;width:300px}#rechts{right:12px;width:340px;display:none}
+h1{font-size:16px;margin:0 0 4px;line-height:1.3;overflow-wrap:anywhere}h2{font-size:12px;margin:14px 0 6px;text-transform:uppercase;letter-spacing:.04em;color:var(--stil)}
+.meta{color:var(--stil);line-height:1.5}
+.rij{display:flex;align-items:center;gap:8px;padding:2px 0;cursor:pointer;user-select:none}.rij.uit{opacity:.35}
+.bol{width:10px;height:10px;border-radius:3px;flex:none}
+input[type=search]{width:100%;padding:6px 9px;border:1px solid var(--rand);border-radius:6px;font:inherit}
+button{font:inherit;font-size:12px;margin:6px 6px 0 0;padding:4px 10px;border:1px solid var(--rand);background:#f6f8fa;border-radius:6px;cursor:pointer}
+button:hover{background:#eef1f4}
+.naam{color:var(--blauw);cursor:pointer;overflow-wrap:anywhere}.naam:hover{text-decoration:underline}
+ul{margin:2px 0 6px 16px;padding:0}li{margin:2px 0}
+.prob{display:grid;grid-template-columns:auto 1fr;gap:4px 8px;padding:6px 0;border-bottom:1px solid #eef1f4}
+.label{display:inline-block;align-self:start;padding:1px 6px;border-radius:10px;background:#ffebe9;color:var(--rood);font-size:11px;white-space:nowrap}
+.label.oranje{background:#fff1e5;color:#bc4c00}
+dl{margin:8px 0}dt{color:var(--stil);font-size:11px;margin-top:6px}dd{margin:0;overflow-wrap:anywhere}
+.impact{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0}.impact>span{background:#f6f8fa;border:1px solid var(--rand);border-radius:6px;padding:2px 8px}
+#kaart{position:absolute;left:0;top:0;width:100%;height:100%;cursor:grab;touch-action:none}#kaart.slepen{cursor:grabbing}
+#wereld.zacht{transition:transform .45s ease}
+.knoop{cursor:pointer}.knoop rect.vlak{fill:#fff;stroke:var(--rand);stroke-width:1}
+.knoop:hover rect.vlak{stroke:#8c959f}
+.knoop.probleem rect.vlak{stroke:var(--rood);stroke-width:1.5}
+.knoop.ontbrekend rect.vlak{fill:#f6f8fa;stroke-dasharray:4 3}
+.knoop.gekozen rect.vlak{stroke:var(--blauw);stroke-width:2.5}
+.t1{font-size:12.5px;font-weight:600;fill:var(--tekst)}.t2{font-size:11px;fill:var(--stil)}.tel{font-size:11px;fill:var(--stil)}
+.lijn{fill:none;stroke:#b6bec8;stroke-width:1.2}.lijn.fout{stroke:var(--rood);stroke-width:1.8}
+.lijn.licht{stroke:var(--blauw);stroke-width:2}.lijn.fout.licht{stroke:var(--rood);stroke-width:2.4}
+.dim{opacity:.12}
+.kop{font-size:12px;font-weight:600;fill:var(--stil);letter-spacing:.04em}
+#graph3d{position:absolute;inset:0;display:none;background:#fff}
+#hint{position:absolute;bottom:10px;left:50%;transform:translateX(-50%);color:var(--stil);font-size:11.5px;background:rgba(255,255,255,.9);padding:3px 10px;border-radius:10px;z-index:2}
+#leeg{position:absolute;top:45%;left:50%;transform:translateX(-50%);color:var(--stil);display:none}
 </style>
-<script src="https://cdn.jsdelivr.net/npm/3d-force-graph@1.80.3/dist/3d-force-graph.min.js"></script>
 </head><body>
+<svg id="kaart"><defs>
+<marker id="pijl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#b6bec8"/></marker>
+<marker id="pijlRood" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#cf222e"/></marker>
+<marker id="pijlBlauw" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#0969da"/></marker>
+</defs><g id="wereld"><g id="koppen"></g><g id="lijnen"></g><g id="knopen"></g></g></svg>
+<div id="graph3d"></div>
+<div id="leeg">Geen items om te tonen met deze keuzes.</div>
 <div class="paneel" id="links">
 <h1>Relaties __TITEL__</h1><div class="meta" id="meta"></div>
 <h2>Zoeken</h2><input type="search" id="zoek" list="namen" placeholder="Naam van een item ..."><datalist id="namen"></datalist>
-<h2>Legenda <span class="meta">(klik = aan/uit)</span></h2><div id="legenda"></div>
+<h2>Soorten <span style="text-transform:none;letter-spacing:0">(klik = aan/uit)</span></h2><div id="legenda"></div>
 <h2>Weergave</h2>
 <label><input type="checkbox" id="alleenProblemen"> Alleen problemen en wat ermee samenhangt</label><br>
-<button id="opbouw">Opbouw uit</button><button id="alles">Alles tonen</button>
-<h2 class="rood" id="probKop"></h2><div id="problemen"></div>
-<p class="meta">Pijl: bron gebruikt doel. Rood: verwijzing naar een item dat niet gevonden wordt, of naar een andere omgeving. Klik op een bol of naam voor details.</p>
+<button id="passend">Passend maken</button><button id="alles">Alles tonen</button><button id="wissel3d">3D-weergave</button>
+<h2 id="probKop"></h2><div id="problemen"></div>
+<p class="meta" style="margin-top:12px">Lees van links naar rechts: een app gebruikt een web map, die een service gebruikt, die data toont. Klik een item: de hele keten licht op en rechts staat wat het raakt. Rood = niet gevonden of andere omgeving.</p>
 </div>
 <div class="paneel" id="rechts"></div>
-<div id="fout"><b>De 3D-weergave kon niet laden.</b> Waarschijnlijk is cdn.jsdelivr.net niet bereikbaar. Zoeken, legenda, details en de lijst met problemen werken wel; alle gegevens staan ook in het JSON-bestand.</div>
-<div id="graph"></div>
+<div id="hint">Slepen = schuiven · scrollwiel = zoomen · klik = keten tonen · klik op lege plek = alles weer zichtbaar</div>
 <script>
 const D = __DATA__;
 const veilig = t => String(t ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -473,105 +498,250 @@ const knoop = Object.fromEntries(D.nodes.map(n => [n.id, n]));
 const uit = {}, inn = {};
 D.links.forEach(l => { l.s = l.source; l.t = l.target; (uit[l.s] ??= []).push(l); (inn[l.t] ??= []).push(l); });
 const verborgen = new Set();
-let alleenProb = false, Graph = null, opbouw = true;
+let alleenProb = false, gekozen = null, Graph3D = null;
+const SVGNS = "http://www.w3.org/2000/svg";
 
+// Kolommen: vaste plek per soort; onbekende soorten (niet gevonden, extern, overig) volgen hun bron
+const BASIS = {app: 0, workflow: 0, webmap: 1, service: 2, service_los: 2, laag: 3, tabel: 3};
+const KOLOMKOP = ["APPS", "WEB MAPS", "SERVICES", "DATA"];
+const KB = 236, H = 44, RIJ = 10, KOLAFSTAND = 110, BOVEN = 56;
+
+const korteId = id => String(id).replace(/^.*:/, "").slice(-6);
+const titel = n => n.group === "ontbrekend" ? "Niet gevonden" : n.name;
+const ondertitel = n => n.group === "ontbrekend" ? `item-id …${korteId(n.id)} · of geen toegang`
+  : `${groepLabel[n.group] ? groepLabel[n.group].replace(/ \(.*\)$/, "") : n.group}${n.type && n.type !== n.group ? " · " + n.type : ""}`;
+const kort = (t, max) => t.length > max ? t.slice(0, max - 1) + "…" : t;
+
+// Wat hangt met een probleem samen (voor de filter)
 const probSet = new Set();
 D.links.filter(l => l.soort !== "normaal").forEach(l => { probSet.add(l.s); probSet.add(l.t); });
-D.nodes.filter(n => n.flags.length).forEach(n => probSet.add(n.id));
-const wachtrij = [...probSet];
-while (wachtrij.length) { const id = wachtrij.pop(); (inn[id] || []).forEach(l => { if (!probSet.has(l.s)) { probSet.add(l.s); wachtrij.push(l.s); } }); }
+D.nodes.filter(n => (n.flags || []).length).forEach(n => probSet.add(n.id));
+[...probSet].forEach(id => { const st = [id]; while (st.length) { const x = st.pop(); (inn[x] || []).forEach(l => { if (!probSet.has(l.s)) { probSet.add(l.s); st.push(l.s); } }); } });
 const zichtbaar = id => { const n = knoop[id]; return n && !verborgen.has(n.group) && (!alleenProb || probSet.has(id)); };
 
+function keten(id) {   // id + alles wat het (indirect) gebruikt + alles wat het (indirect) gebruikt
+  const omhoog = new Set([id]), omlaag = new Set([id]);
+  let st = [id]; while (st.length) { const x = st.pop(); (inn[x] || []).forEach(l => { if (!omhoog.has(l.s)) { omhoog.add(l.s); st.push(l.s); } }); }
+  st = [id]; while (st.length) { const x = st.pop(); (uit[x] || []).forEach(l => { if (!omlaag.has(l.t)) { omlaag.add(l.t); st.push(l.t); } }); }
+  return {omhoog, omlaag, alle: new Set([...omhoog, ...omlaag])};
+}
+
+// ---------- opbouw: kolommen, volgorde met weinig kruisingen, posities ----------
+let POS = {}, maat = {w: 0, h: 0};
+function opbouw() {
+  const ids = D.nodes.map(n => n.id).filter(zichtbaar), vis = new Set(ids);
+  const kol = {};
+  ids.forEach(id => kol[id] = BASIS[knoop[id].group]);
+  const ouders = id => (inn[id] || []).map(l => l.s).filter(s => vis.has(s));
+  const kinderen = id => (uit[id] || []).map(l => l.t).filter(t => vis.has(t));
+  for (let r = 0; r < 4; r++) ids.forEach(id => {
+    if (knoop[id].group in BASIS) return;
+    const ps = ouders(id).filter(p => kol[p] !== undefined), cs = kinderen(id).filter(c => kol[c] !== undefined);
+    kol[id] = ps.length ? Math.min(3, Math.max(...ps.map(p => kol[p])) + 1) : cs.length ? Math.max(0, Math.min(...cs.map(c => kol[c])) - 1) : 2;
+  });
+  ids.forEach(id => { if (kol[id] === undefined) kol[id] = 2; });
+  const kolommen = [[], [], [], []];
+  ids.forEach(id => kolommen[kol[id]].push(id));
+  kolommen.forEach(k => k.sort((a, b) => (knoop[a].group + titel(knoop[a])).localeCompare(knoop[b].group + titel(knoop[b]), "nl")));
+  const plek = {};
+  const nummer = () => kolommen.forEach(k => k.forEach((id, i) => plek[id] = i / Math.max(1, k.length - 1)));
+  const gem = (arr, d) => arr.length ? arr.reduce((s, x) => s + plek[x], 0) / arr.length : d;
+  nummer();
+  for (let ronde = 0; ronde < 6; ronde++) {   // zwaartepunt-methode: buren op gelijke hoogte, minder kruisende lijnen
+    for (let c = 1; c < 4; c++) { kolommen[c].sort((a, b) => gem(ouders(a), plek[a]) - gem(ouders(b), plek[b])); nummer(); }
+    for (let c = 2; c >= 0; c--) { kolommen[c].sort((a, b) => gem(kinderen(a), plek[a]) - gem(kinderen(b), plek[b])); nummer(); }
+  }
+  const hoogste = Math.max(1, ...kolommen.map(k => k.length));
+  POS = {};
+  kolommen.forEach((k, c) => {
+    const start = BOVEN + (hoogste - k.length) * (H + RIJ) / 2;
+    k.forEach((id, i) => POS[id] = {x: c * (KB + KOLAFSTAND), y: start + i * (H + RIJ), kol: c});
+  });
+  maat = {w: 4 * KB + 3 * KOLAFSTAND, h: BOVEN + hoogste * (H + RIJ)};
+  teken(kolommen, vis);
+}
+
+function el(naam, attrs, ouder) { const e = document.createElementNS(SVGNS, naam); for (const k in attrs) e.setAttribute(k, attrs[k]); if (ouder) ouder.appendChild(e); return e; }
+
+function teken(kolommen, vis) {
+  const koppen = document.getElementById("koppen"), lijnen = document.getElementById("lijnen"), knopen = document.getElementById("knopen");
+  koppen.innerHTML = lijnen.innerHTML = knopen.innerHTML = "";
+  document.getElementById("leeg").style.display = vis.size ? "none" : "block";
+  kolommen.forEach((k, c) => { if (!k.length) return;
+    const t = el("text", {x: c * (KB + KOLAFSTAND), y: 30, class: "kop"}, koppen); t.textContent = `${KOLOMKOP[c]}  ·  ${k.length}`; });
+  D.links.forEach(l => {
+    if (!vis.has(l.s) || !vis.has(l.t)) return;
+    const a = POS[l.s], b = POS[l.t], ya = a.y + H / 2, yb = b.y + H / 2;
+    let d;
+    if (b.kol > a.kol) { const x1 = a.x + KB, x2 = b.x - 2, m = (x2 - x1) / 2; d = `M${x1} ${ya}C${x1 + m} ${ya},${x2 - m} ${yb},${x2} ${yb}`; }
+    else { const x1 = a.x, x2 = b.x - 2, bocht = 46 + Math.abs(yb - ya) * 0.08; d = `M${x1} ${ya}C${x1 - bocht} ${ya},${x2 - bocht} ${yb},${x2} ${yb}`; }
+    const fout = l.soort !== "normaal";
+    const p = el("path", {d, class: "lijn" + (fout ? " fout" : ""), "marker-end": fout ? "url(#pijlRood)" : "url(#pijl)"}, lijnen);
+    p.dataset.s = l.s; p.dataset.t = l.t;
+    const tt = el("title", {}, p); tt.textContent = `${titel(knoop[l.s])} → ${titel(knoop[l.t])}${fout ? " (" + l.soort + ")" : ""}`;
+  });
+  Object.entries(POS).forEach(([id, p]) => {
+    const n = knoop[id], fout = (n.flags || []).length || n.group === "ontbrekend";
+    const g = el("g", {class: "knoop" + (fout ? " probleem" : "") + (n.group === "ontbrekend" ? " ontbrekend" : ""), transform: `translate(${p.x},${p.y})`}, knopen);
+    g.dataset.id = id;
+    el("rect", {class: "vlak", width: KB, height: H, rx: 8}, g);
+    el("rect", {x: 0, y: 0, width: 5, height: H, rx: 2.5, fill: kleur[n.group] || "#999"}, g);
+    const t1 = el("text", {x: 14, y: 18, class: "t1"}, g); t1.textContent = kort(titel(n), 30);
+    const t2 = el("text", {x: 14, y: 34, class: "t2"}, g); t2.textContent = kort(ondertitel(n), 38);
+    const nIn = (inn[id] || []).length;
+    if (nIn > 1) { const t3 = el("text", {x: KB - 10, y: 18, class: "tel", "text-anchor": "end"}, g); t3.textContent = `${nIn}×`; }
+    const tt = el("title", {}, g); tt.textContent = `${titel(n)}\n${ondertitel(n)}${nIn ? `\nGebruikt door ${nIn}` : ""}`;
+    g.addEventListener("click", e => { e.stopPropagation(); if (!gesleept) toon(id); });
+  });
+  markeer();
+}
+
+function markeer() {
+  const k = gekozen && POS[gekozen] ? keten(gekozen).alle : null;
+  document.querySelectorAll(".knoop").forEach(g => { g.classList.toggle("dim", !!k && !k.has(g.dataset.id)); g.classList.toggle("gekozen", g.dataset.id === gekozen); });
+  document.querySelectorAll(".lijn").forEach(p => {
+    const aan = !!k && k.has(p.dataset.s) && k.has(p.dataset.t);
+    p.classList.toggle("dim", !!k && !aan); p.classList.toggle("licht", aan);
+    const fout = p.classList.contains("fout");
+    p.setAttribute("marker-end", fout ? "url(#pijlRood)" : aan ? "url(#pijlBlauw)" : "url(#pijl)");
+  });
+}
+
+// ---------- schuiven en zoomen ----------
+const svg = document.getElementById("kaart"), wereld = document.getElementById("wereld");
+let V = {k: 1, x: 0, y: 0}, gesleept = false;
+const zet = (zacht) => { wereld.classList.toggle("zacht", !!zacht); wereld.style.transform = `translate(${V.x}px,${V.y}px) scale(${V.k})`; };
+const linksVrij = () => document.getElementById("links").getBoundingClientRect().right + 16;
+const rechtsVrij = () => { const r = document.getElementById("rechts"); return r.style.display === "block" ? innerWidth - r.getBoundingClientRect().left + 16 : 16; };
+function passend(zacht) {
+  const bw = innerWidth - linksVrij() - rechtsVrij(), bh = innerHeight - 40;
+  // past het niet in de hoogte, dan op breedte passend (leesbaar) en verticaal schuiven/scrollen
+  V.k = Math.max(0.15, Math.min(1.15, bw / (maat.w + 40), Math.max(bh / (maat.h + 20), 0.62)));
+  V.x = linksVrij() + (bw - maat.w * V.k) / 2; V.y = 16 + Math.max(0, (bh - maat.h * V.k) / 2);
+  zet(zacht);
+}
+function centreer(id) {
+  const p = POS[id]; if (!p) return;
+  const bwVrij = innerWidth - linksVrij() - rechtsVrij();
+  if (Math.min(bwVrij / (maat.w + 40), (innerHeight - 40) / (maat.h + 20)) >= 0.6) { passend(true); return; }   // past leesbaar tussen de panelen
+  const sx = V.x + p.x * V.k, sy = V.y + p.y * V.k;
+  if (sx >= linksVrij() && sx + KB * V.k <= innerWidth - rechtsVrij() && sy >= 10 && sy + H * V.k <= innerHeight - 40) return;   // al in beeld
+  const bw = innerWidth - linksVrij() - rechtsVrij();
+  if (V.k < 0.6) V.k = 0.8;
+  V.x = linksVrij() + bw / 2 - (p.x + KB / 2) * V.k; V.y = innerHeight / 2 - (p.y + H / 2) * V.k; zet(true);
+}
+svg.addEventListener("wheel", e => { e.preventDefault();
+  const f = Math.exp(-e.deltaY * 0.0015), k = Math.max(0.1, Math.min(3, V.k * f));
+  V.x = e.clientX - (e.clientX - V.x) * k / V.k; V.y = e.clientY - (e.clientY - V.y) * k / V.k; V.k = k; zet(false); }, {passive: false});
+let sleep = null;
+svg.addEventListener("pointerdown", e => { sleep = {x: e.clientX, y: e.clientY, vx: V.x, vy: V.y}; gesleept = false; });
+addEventListener("pointermove", e => { if (!sleep) return; const dx = e.clientX - sleep.x, dy = e.clientY - sleep.y;
+  if (Math.abs(dx) + Math.abs(dy) > 4) { gesleept = true; svg.classList.add("slepen"); }
+  if (gesleept) { V.x = sleep.vx + dx; V.y = sleep.vy + dy; zet(false); } });
+addEventListener("pointerup", () => { sleep = null; svg.classList.remove("slepen"); setTimeout(() => gesleept = false, 0); });
+svg.addEventListener("click", () => { if (!gesleept && gekozen) { gekozen = null; document.getElementById("rechts").style.display = "none"; markeer(); } });
+
+// ---------- paneel links ----------
 const m = D.meta;
 document.getElementById("meta").innerHTML = `${veilig(m.omgeving)} · ${veilig(m.datum)} ${veilig(m.tijd)}<br>${D.nodes.length} items · ${D.links.length} relaties`
   + (m.focus ? `<br>Focus: ${veilig(m.focus)}` : "") + `<br>${veilig(m.portal)}`;
-
 const aantal = {}; D.nodes.forEach(n => aantal[n.group] = (aantal[n.group] || 0) + 1);
 function legenda() {
   document.getElementById("legenda").innerHTML = D.groepen.filter(g => aantal[g.group]).map(g =>
-    `<div class="rij ${verborgen.has(g.group) ? "uit" : ""}" data-g="${g.group}"><span class="bol" style="background:${g.kleur}"></span>${veilig(g.label)} (${aantal[g.group]})</div>`).join("");
+    `<div class="rij ${verborgen.has(g.group) ? "uit" : ""}" data-g="${g.group}"><span class="bol" style="background:${g.kleur}"></span>${veilig(g.label)} <span class="meta">${aantal[g.group]}</span></div>`).join("");
   document.querySelectorAll("#legenda .rij").forEach(r => r.onclick = () => {
-    const g = r.dataset.g; verborgen.has(g) ? verborgen.delete(g) : verborgen.add(g); legenda(); ververs(); });
+    const g = r.dataset.g; verborgen.has(g) ? verborgen.delete(g) : verborgen.add(g); legenda(); opbouw(); passend(true); ververs3d(); });
 }
 legenda();
-
-document.getElementById("namen").innerHTML = [...new Set(D.nodes.map(n => n.name))].sort().map(n => `<option value="${veilig(n)}">`).join("");
+document.getElementById("namen").innerHTML = [...new Set(D.nodes.map(n => titel(n)))].sort().map(n => `<option value="${veilig(n)}">`).join("");
 document.getElementById("zoek").addEventListener("change", e => {
   const q = e.target.value.trim().toLowerCase(); if (!q) return;
-  const n = D.nodes.find(n => n.name.toLowerCase() === q) || D.nodes.find(n => n.name.toLowerCase().includes(q));
+  const n = D.nodes.find(n => titel(n).toLowerCase() === q) || D.nodes.find(n => titel(n).toLowerCase().includes(q));
   if (n) toon(n.id);
 });
-
-const naam = id => `<span class="naam" data-id="${veilig(id)}">${veilig(knoop[id] ? knoop[id].name : id)}</span>`;
+const naam = id => { const n = knoop[id]; return `<span class="naam" data-id="${veilig(id)}">${veilig(n ? (n.group === "ontbrekend" ? "Niet gevonden (…" + korteId(id) + ")" : n.name) : id)}</span>`; };
 function koppelNamen(el) { el.querySelectorAll(".naam").forEach(s => s.onclick = () => toon(s.dataset.id)); }
-
-document.getElementById("probKop").textContent = D.problemen.length ? `Problemen (${D.problemen.length})` : "Geen problemen gevonden";
+const pk = document.getElementById("probKop");
+pk.textContent = D.problemen.length ? `Problemen · ${D.problemen.length}` : "Geen problemen gevonden";
+pk.style.color = D.problemen.length ? "var(--rood)" : "";
 const pl = document.getElementById("problemen");
-pl.innerHTML = D.problemen.length ? "<table>" + D.problemen.map(p =>
-  `<tr><td><span class="label">${veilig(p.reden)}</span></td><td>${naam(p.bron)}<br>&rarr; ${naam(p.doel)}${p.laag ? `<br><span class="meta">laag: ${veilig(p.laag)}</span>` : ""}</td></tr>`).join("") + "</table>" : "";
+pl.innerHTML = D.problemen.map(p => `<div class="prob"><span class="label ${p.reden.startsWith("andere") ? "oranje" : ""}">${veilig(p.reden)}</span><div>${naam(p.bron)}<br><span class="meta">gebruikt</span> ${naam(p.doel)}${p.laag ? `<br><span class="meta">laag: ${veilig(p.laag)}</span>` : ""}</div></div>`).join("");
 koppelNamen(pl);
 
+// ---------- details rechts ----------
 function lijst(arr, kant) {
   if (!arr || !arr.length) return "<span class='meta'>geen</span>";
   return "<ul>" + arr.map(l => `<li>${naam(kant === "in" ? l.s : l.t)}${l.soort !== "normaal" ? ` <span class="label">${veilig(l.soort)}</span>` : ""}</li>`).join("") + "</ul>";
 }
+function telling(set, id) {
+  const t = {}; set.forEach(x => { if (x !== id && knoop[x]) t[knoop[x].group] = (t[knoop[x].group] || 0) + 1; });
+  const delen = D.groepen.filter(g => t[g.group]).map(g => `<span><span class="bol" style="display:inline-block;background:${g.kleur}"></span> ${t[g.group]} ${veilig(g.label.replace(/ \(.*\)$/, "").toLowerCase())}</span>`);
+  return delen.length ? `<div class="impact">${delen.join("")}</div>` : "<span class='meta'>niets</span>";
+}
 function toon(id) {
   const n = knoop[id]; if (!n) return;
-  if (verborgen.has(n.group)) { verborgen.delete(n.group); legenda(); }
-  if (alleenProb && !probSet.has(id)) { alleenProb = false; document.getElementById("alleenProblemen").checked = false; }
-  ververs();
-  const r = document.getElementById("rechts");
+  let opnieuw = false;
+  if (verborgen.has(n.group)) { verborgen.delete(n.group); legenda(); opnieuw = true; }
+  if (alleenProb && !probSet.has(id)) { alleenProb = false; document.getElementById("alleenProblemen").checked = false; opnieuw = true; }
+  gekozen = id;
+  if (opnieuw) opbouw(); else markeer();
+  const k = keten(id), r = document.getElementById("rechts");
   r.style.display = "block";
-  r.innerHTML = `<button id="sluit" style="float:right">Sluiten</button><h1>${veilig(n.name)}</h1>
-    ${n.flags.map(f => `<span class="label">${veilig(f)}</span>`).join("")}
-    <dl><dt>Soort</dt><dd><span class="bol" style="display:inline-block;background:${kleur[n.group] || "#999"}"></span> ${veilig(groepLabel[n.group] || n.group)} · ${veilig(n.type)}</dd>
-    ${n.owner ? `<dt>Eigenaar</dt><dd>${veilig(n.owner)}</dd>` : ""}${n.access ? `<dt>Toegang</dt><dd>${veilig(n.access)}</dd>` : ""}
+  r.innerHTML = `<button id="sluit" style="float:right;margin:0">Sluiten</button><h1>${veilig(titel(n))}</h1>
+    <div class="meta">${veilig(ondertitel(n))}</div>
+    ${(n.flags || []).map(f => `<span class="label">${veilig(f)}</span> `).join("")}
+    <h2>Raakt bij een wijziging</h2>${telling(k.omhoog, id)}
+    <h2>Hangt af van</h2>${telling(k.omlaag, id)}
+    <dl>${n.owner ? `<dt>Eigenaar</dt><dd>${veilig(n.owner)}</dd>` : ""}${n.access ? `<dt>Toegang</dt><dd>${veilig(n.access)}</dd>` : ""}
     ${n.item ? `<dt>Item-ID</dt><dd>${veilig(n.id)}</dd><dd><a href="${veilig(m.portal)}/home/item.html?id=${encodeURIComponent(n.id)}" target="_blank" rel="noopener">Openen in de portal</a></dd>` : ""}
+    ${n.group === "ontbrekend" ? `<dt>Gezocht item-ID</dt><dd>${veilig(String(n.id).replace(/^.*:/, ""))}</dd>` : ""}
     ${n.url ? `<dt>URL</dt><dd>${veilig(n.url)}</dd>` : ""}</dl>
-    <h2>Gebruikt door (${(inn[id] || []).length})</h2>${lijst(inn[id], "in")}
-    <h2>Gebruikt (${(uit[id] || []).length})</h2>${lijst(uit[id], "uit")}`;
+    <h2>Direct gebruikt door · ${(inn[id] || []).length}</h2>${lijst(inn[id], "in")}
+    <h2>Gebruikt direct · ${(uit[id] || []).length}</h2>${lijst(uit[id], "uit")}`;
   koppelNamen(r);
-  document.getElementById("sluit").onclick = () => r.style.display = "none";
-  if (Graph && n.x !== undefined) {
-    const f = 1 + 160 / (Math.hypot(n.x, n.y, n.z) || 1);
-    Graph.cameraPosition({x: n.x * f, y: n.y * f, z: n.z * f}, n, 1200);
-  }
+  document.getElementById("sluit").onclick = () => { r.style.display = "none"; gekozen = null; markeer(); };
+  if (Graph3D && document.getElementById("graph3d").style.display === "block") return;
+  centreer(id);
 }
-function ververs() {
-  if (Graph) Graph.nodeVisibility(n => zichtbaar(n.id)).linkVisibility(l => zichtbaar(l.s) && zichtbaar(l.t));
-}
-document.getElementById("alleenProblemen").onchange = e => { alleenProb = e.target.checked; ververs(); };
-document.getElementById("alles").onclick = () => { verborgen.clear(); alleenProb = false; document.getElementById("alleenProblemen").checked = false; legenda(); ververs(); if (Graph) Graph.zoomToFit(800); };
 
-if (typeof ForceGraph3D === "undefined") {
-  document.getElementById("fout").style.display = "block";
-  document.getElementById("opbouw").style.display = "none";
-} else {
-  Graph = new ForceGraph3D(document.getElementById("graph"))
-    .backgroundColor("#ffffff")
-    .graphData({nodes: D.nodes, links: D.links})
-    .nodeId("id").nodeVal("val")
-    .nodeColor(n => kleur[n.group] || "#999999")
-    .nodeLabel(n => `<div style="background:#fff;color:#1f2328;padding:3px 6px;border:1px solid #d0d7de;border-radius:4px">${veilig(n.name)}<br><small>${veilig(groepLabel[n.group] || n.group)}</small></div>`)
-    .linkColor(l => l.soort === "normaal" ? "#8c959f" : "#c62828")
-    .linkWidth(l => l.soort === "normaal" ? 0 : 1.6).linkOpacity(0.6)
-    .linkDirectionalArrowLength(3).linkDirectionalArrowRelPos(1)
-    .linkDirectionalArrowColor(l => l.soort === "normaal" ? "#57606a" : "#c62828")
-    .dagMode("td").dagLevelDistance(60).onDagError(() => {})
-    .onNodeClick(n => toon(n.id));
-  ververs();
-  document.getElementById("opbouw").onclick = e => {
-    opbouw = !opbouw; Graph.dagMode(opbouw ? "td" : null);
-    e.target.textContent = opbouw ? "Opbouw uit" : "Opbouw aan";
+document.getElementById("alleenProblemen").onchange = e => { alleenProb = e.target.checked; opbouw(); passend(true); ververs3d(); };
+document.getElementById("alles").onclick = () => { verborgen.clear(); alleenProb = false; gekozen = null;
+  document.getElementById("alleenProblemen").checked = false; document.getElementById("rechts").style.display = "none"; legenda(); opbouw(); passend(true); ververs3d(); };
+document.getElementById("passend").onclick = () => passend(true);
+addEventListener("resize", () => passend(false));
+
+// ---------- optioneel: 3D (laadt pas bij klikken, van cdn.jsdelivr.net) ----------
+function ververs3d() { if (Graph3D) Graph3D.nodeVisibility(n => zichtbaar(n.id)).linkVisibility(l => zichtbaar(l.s) && zichtbaar(l.t)); }
+document.getElementById("wissel3d").onclick = e => {
+  const vak = document.getElementById("graph3d"), aan = vak.style.display !== "block";
+  vak.style.display = aan ? "block" : "none"; svg.style.display = aan ? "none" : "block";
+  document.getElementById("hint").style.display = aan ? "none" : "block";
+  e.target.textContent = aan ? "2D-weergave" : "3D-weergave";
+  if (!aan || Graph3D) return;
+  const s = document.createElement("script");
+  s.src = "https://cdn.jsdelivr.net/npm/3d-force-graph@1.80.3/dist/3d-force-graph.min.js";
+  s.onload = () => {
+    Graph3D = new ForceGraph3D(vak).backgroundColor("#ffffff")
+      .graphData({nodes: D.nodes.map(n => ({...n})), links: D.links.map(l => ({source: l.s, target: l.t, soort: l.soort, s: l.s, t: l.t}))})
+      .nodeId("id").nodeVal(n => n.group === "ontbrekend" ? 1 : Math.min(8, n.val || 1))
+      .nodeColor(n => kleur[n.group] || "#999").nodeLabel(n => veilig(titel(n)))
+      .linkColor(l => l.soort === "normaal" ? "#8c959f" : "#cf222e").linkOpacity(0.6)
+      .linkDirectionalArrowLength(3).linkDirectionalArrowRelPos(1)
+      .dagMode("lr").dagLevelDistance(70).onDagError(() => {}).onNodeClick(n => toon(n.id));
+    ververs3d();
   };
-}
+  s.onerror = () => { vak.innerHTML = "<p style='padding:40px 340px'>De 3D-weergave kon niet laden (cdn.jsdelivr.net niet bereikbaar). De 2D-weergave werkt zonder internet.</p>"; };
+  document.head.appendChild(s);
+};
+
+opbouw(); passend(false);
 </script></body></html>
 """
 
 nu = datetime.now()
 gegevens = {
     "meta": {"omgeving": OMGEVING, "portal": PORTAL_URL, "datum": f"{nu:%d-%m-%Y}", "tijd": f"{nu:%H:%M}",
-             "focus": FOCUS, "met_data": MET_DATA, "basiskaarten": BASISKAARTEN, "versie": "relaties 3"},
+             "focus": FOCUS, "met_data": MET_DATA, "basiskaarten": BASISKAARTEN, "versie": "relaties 4"},
     "groepen": GROEPEN,
     "nodes": list(nodes.values()),
     "links": [{"source": s, "target": t, "soort": v} for (s, t), v in links.items()],
