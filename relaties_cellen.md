@@ -399,6 +399,7 @@ if FOCUS:
         return gezien
     start = {i for i, n in nodes.items() if FOCUS.lower() in str(n["name"]).lower()}
     houden = bereik(start, omlaag) | bereik(start, omhoog)   # wat het gebruikt + wie het gebruikt
+    houden |= {p["doel"] for p in problemen if p["bron"] in houden}   # probleemdoelen altijd zichtbaar in de grafiek
     nodes = {i: n for i, n in nodes.items() if i in houden}
     links = {k: v for k, v in links.items() if k[0] in houden and k[1] in houden}
     problemen = [p for p in problemen if p["bron"] in houden]
