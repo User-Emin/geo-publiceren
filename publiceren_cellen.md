@@ -645,32 +645,56 @@ def analyse_uitleg(fout):
                           + (f"\n         -> {ANALYSE_HULP[code]}" if code in ANALYSE_HULP else ""))
     return "\n".join(regels) if regels else fout
 
+def _laagnummers_aan(kaart):
+    """Zet vaste laagnummers aan (Esri-analyzerfout 00374) en geeft elke laag/tabel een eigen nummer.
+    Bestaande geldige nummers blijven staan. Geeft True als er iets veranderd is."""
+    cim = kaart.getDefinition("V3")
+    if getattr(cim, "useServiceLayerIDs", False):
+        return False
+    cim.useServiceLayerIDs = True
+    kaart.setDefinition(cim)
+    bezet = set()
+    for obj in list(kaart.listLayers()) + list(kaart.listTables()):
+        if not hasattr(obj, "getDefinition"):
+            continue
+        o = obj.getDefinition("V3")
+        nr = getattr(o, "serviceLayerID", None)
+        if not isinstance(nr, int) or nr < 0 or nr in bezet:
+            nr = max(bezet) + 1 if bezet else 0
+            o.serviceLayerID = nr
+            obj.setDefinition(o)
+        bezet.add(nr)
+    return True
+
 def maak_pakket(overschrijven, proef=True):
+    """Webkaarten verwijzen naar laagnummers; vaste nummers voorkomen dat een overschrijving ze laat verspringen.
+    Staan ze uit, dan werkt het script op een tijdelijke kopie van het project (zelfde map, zodat relatieve
+    datapaden kloppen). De Esri-analyse leest het project van schijf, dus alleen in het geheugen aanzetten
+    is niet genoeg. Het eigen project wordt nooit gewijzigd; de kopie wordt na het pakket verwijderd."""
     aprx = arcpy.mp.ArcGISProject(PROJECT_PAD)
     kaarten = [m for m in aprx.listMaps() if m.name == KAART]
     if len(kaarten) != 1:
         raise RuntimeError(f"STOP: verwacht precies één kaart '{KAART}', gevonden: {len(kaarten)}")
-    # Vaste laagnummers (Esri: checkUniqueIDAssignment, analyzerfout 00374): alleen in het geheugen aanzetten,
-    # het .aprx-bestand wordt niet opgeslagen. Webkaarten verwijzen naar laagnummers; vaste nummers voorkomen
-    # dat een overschrijving ze laat verspringen.
-    cim = kaarten[0].getDefinition("V3")
-    if not getattr(cim, "useServiceLayerIDs", False):
-        cim.useServiceLayerIDs = True
-        kaarten[0].setDefinition(cim)
-        bezet = set()   # elke laag/tabel een eigen nummer; bestaande geldige nummers blijven staan
-        for obj in list(kaarten[0].listLayers()) + list(kaarten[0].listTables()):
-            if not hasattr(obj, "getDefinition"):
-                continue
-            o = obj.getDefinition("V3")
-            nr = getattr(o, "serviceLayerID", None)
-            if not isinstance(nr, int) or nr < 0 or nr in bezet:
-                nr = max(bezet) + 1 if bezet else 0
-                o.serviceLayerID = nr
-                obj.setDefinition(o)
-            bezet.add(nr)
-        print("Vaste laagnummers aangezet (alleen voor dit pakket; project niet gewijzigd). "
-              "Blijvend: in Pro Kaarteigenschappen > Algemeen > 'Allow assignment of unique numeric IDs' en opslaan.")
-    d = kaarten[0].getWebLayerSharingDraft("FEDERATED_SERVER", "MAP_IMAGE", DIENSTNAAM)
+    if not _laagnummers_aan(kaarten[0]):
+        return _maak_pakket_uit(kaarten[0], overschrijven, proef)
+    bron = Path(aprx.filePath)
+    kopie = bron.with_name(f"{bron.stem}_publicatiekopie.aprx")
+    aprx.saveACopy(str(kopie))
+    print("Vaste laagnummers aangezet in een tijdelijke projectkopie (eigen project niet gewijzigd). "
+          "Blijvend: in Pro Kaarteigenschappen > Algemeen > 'Allow assignment of unique numeric IDs' aan en opslaan.")
+    try:
+        kopie_aprx = arcpy.mp.ArcGISProject(str(kopie))
+        kaart = [m for m in kopie_aprx.listMaps() if m.name == KAART][0]
+        return _maak_pakket_uit(kaart, overschrijven, proef)
+    finally:
+        kopie_aprx = kaart = None
+        try:
+            kopie.unlink(missing_ok=True)
+        except OSError:
+            print(f"LET OP: tijdelijke kopie niet verwijderd (in gebruik): {kopie} - later zelf weggooien, niet committen")
+
+def _maak_pakket_uit(kaart, overschrijven, proef):
+    d = kaart.getWebLayerSharingDraft("FEDERATED_SERVER", "MAP_IMAGE", DIENSTNAAM)
     d.federatedServerUrl = SERVER
     d.copyDataToServer = False
     d.overwriteExistingService = overschrijven
