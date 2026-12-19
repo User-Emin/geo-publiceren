@@ -259,7 +259,7 @@ Meestal hoef je niets in te vullen. De cel leest zelf: project, portal, account,
 ## Stap 0 AUTOMATISCH – code
 
 ```python
-import sys, re, getpass
+import sys, re, json, getpass
 from datetime import datetime
 from pathlib import Path
 from urllib.parse import urlparse
@@ -287,6 +287,26 @@ OMGEVINGEN = {
 # ---- Vanaf hier niets aanpassen ----
 def _stop(tekst):
     raise RuntimeError("STOP - " + tekst)
+
+def _gedeelde_omgevingen(naam="geo_omgevingen.json"):
+    """Teaminstellingen: config/{naam} in de repo. Eén keer vastgelegd, iedereen leest het; niets in te vullen."""
+    for map_ in [Path.cwd(), *Path.cwd().parents]:
+        for pad in (map_ / "config" / naam, map_ / naam):
+            if pad.is_file():
+                try:
+                    data = json.loads(pad.read_text(encoding="utf-8-sig"))
+                except ValueError as fout:
+                    raise RuntimeError(f"STOP - {pad} is geen geldige JSON: {fout}") from None
+                return pad, {k: v for k, v in data.items() if not str(k).startswith("_")}
+        if (map_ / ".git").exists():   # niet verder zoeken dan de repo
+            break
+    return None, {}
+
+_bron, _gedeeld = _gedeelde_omgevingen()
+_eigen = {k: v for k, v in OMGEVINGEN.items() if "[" not in str(k)}   # ingevulde regels in de cel gaan voor
+OMGEVINGEN = {**_gedeeld, **_eigen}
+OMGEVINGEN_BRON = " + ".join(x for x in (str(_bron) if _bron else "", "eigen regels in de cel" if _eigen else "") if x) \
+                  or "nog niets ingevuld"
 
 def _host(waarde):
     w = str(waarde or "").strip().lower()
@@ -367,8 +387,8 @@ if actief and actief != PORTAL:
     _stop(f"verbinding ({PORTAL}) is niet de actieve portal in Pro ({actief}); herstart de kernel en draai opnieuw")
 cfg = {_host(k): v for k, v in OMGEVINGEN.items()}.get(PORTAL)
 if cfg is None:
-    _stop(f"Pro is aangemeld bij {PORTAL}; die staat niet in OMGEVINGEN. Wissel in Pro van portal, "
-          f"of voeg '{PORTAL}' toe aan OMGEVINGEN")
+    _stop(f"Pro is aangemeld bij {PORTAL}; die staat niet in OMGEVINGEN (bron: {OMGEVINGEN_BRON}). Wissel in Pro "
+          f"van portal, of leg '{PORTAL}' één keer vast in config/geo_omgevingen.json van de teamrepo")
 leeg = [k for k, v in cfg.items() if "[" in str(v)]
 if leeg:
     _stop(f"OMGEVINGEN voor {PORTAL} is nog niet ingevuld: {leeg}")
@@ -531,6 +551,7 @@ if ITEM_ID and not FEATURE_ACCESS_WIJZIGEN:
 # 9. Overzicht
 print(">>>", OMGEVING, "|", PORTAL, "| account:", ACCOUNT, "| medewerker:", MEDEWERKER)
 print("Werkmap:", Path.cwd(), "<- controleer: is dit jouw eigen map/kloon?")
+print("Omgevingen uit:", OMGEVINGEN_BRON)
 print("Versies:", " | ".join(f"{k} {v}" for k, v in VERSIES.items()))
 if IN_PRO:
     print("Project:", aprx.filePath, "| in Pro")

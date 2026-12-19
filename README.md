@@ -25,6 +25,10 @@ De cellen werken in een notebook **in Pro** én in **VS Code** met de Python van
 - **Sla het project eerst op in Pro** (Ctrl+S): buiten Pro leest het script de opgeslagen versie van het `.aprx`.
 - Zet uitvoer nooit in git: `publiceren/`, `relaties/`, `*.sd`, `*.sddraft`, `*.csv` horen in `.gitignore`. Ook geen data (`.gdb`) en geen `.sde`-bestanden met wachtwoorden in de repository.
 
+## Teaminstellingen: één keer vastleggen
+
+Leg de omgevingen één keer vast in `config/geo_omgevingen.json` van de teamrepo (voorbeeld: `voorbeeld_geo_omgevingen.json`). Stap 0 van publiceren én relaties zoekt dat bestand zelf op (vanaf de notebookmap omhoog tot de root van de repo). Dan hoeft niemand `OMGEVINGEN` in de cel in te vullen. Een ingevulde regel in de cel gaat voor het bestand; stap 0 toont waar de omgevingen vandaan komen (`Omgevingen uit: …`). Het bestand bevat alleen hostnamen, servers en mappen, geen wachtwoorden of tokens.
+
 ## Werkwijze publiceren (publiceren_cellen.md)
 
 1. **Stap 0:** gebruik bij voorkeur de **automatische stap 0** (vervangt 0 en 0b). `OMGEVINGEN` vul je één keer in; daarna hoef je meestal niets in te vullen. De cel leest de rest zelf en stopt met uitleg bij twijfel:

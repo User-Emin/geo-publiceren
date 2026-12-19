@@ -21,6 +21,7 @@ Meestal hoef je alleen FOCUS te kiezen (leeg = hele portal). De cel leest zelf w
 ## Stap 0 – code
 
 ```python
+import json
 from pathlib import Path
 from urllib.parse import urlparse
 import arcpy
@@ -38,6 +39,26 @@ OMGEVINGEN  = {"[TEST-PORTAL-HOSTNAAM]": "OTA", "[PRD-PORTAL-HOSTNAAM]": "PRD"}
 EIGEN_HOSTS = []       # extra hostnamen die bij de huidige omgeving horen (bv. een aparte serverhost)
 
 # ---- Vanaf hier niets aanpassen ----
+def _gedeelde_omgevingen(naam="geo_omgevingen.json"):
+    """Teaminstellingen: config/{naam} in de repo. Eén keer vastgelegd, iedereen leest het; niets in te vullen."""
+    for map_ in [Path.cwd(), *Path.cwd().parents]:
+        for pad in (map_ / "config" / naam, map_ / naam):
+            if pad.is_file():
+                try:
+                    data = json.loads(pad.read_text(encoding="utf-8-sig"))
+                except ValueError as fout:
+                    raise RuntimeError(f"STOP - {pad} is geen geldige JSON: {fout}") from None
+                return pad, {k: v for k, v in data.items() if not str(k).startswith("_")}
+        if (map_ / ".git").exists():   # niet verder zoeken dan de repo
+            break
+    return None, {}
+
+_bron, _gedeeld = _gedeelde_omgevingen()
+_eigen = {k: v for k, v in OMGEVINGEN.items() if "[" not in str(k)}   # ingevulde regels in de cel gaan voor
+OMGEVINGEN = {**_gedeeld, **_eigen}
+OMGEVINGEN_BRON = " + ".join(x for x in (str(_bron) if _bron else "", "eigen regels in de cel" if _eigen else "") if x) \
+                  or "nog niets ingevuld"
+
 def _host(waarde):
     w = str(waarde or "").strip().lower()
     if "[" in w:
@@ -57,17 +78,18 @@ _gis = GIS(VERBINDING)
 if _gis.users.me is None:
     raise RuntimeError("STOP - anoniem: meld je eerst aan in ArcGIS Pro (rechtsboven, actieve portal)")
 PORTAL = _host(_gis.url)
-bekend = {_host(k): v for k, v in OMGEVINGEN.items() if _host(k)}
+bekend = {_host(k): (v.get("OMGEVING") if isinstance(v, dict) else v) for k, v in OMGEVINGEN.items() if _host(k)}
 if PORTAL not in bekend:
     raise RuntimeError(f"STOP - Pro is aangemeld bij {PORTAL}, maar die staat niet in OMGEVINGEN "
-                       f"(nog [ ]-plekken?). Zet bij 'Jouw keuzes' bijvoorbeeld:\n"
-                       f'    OMGEVINGEN = {{"{PORTAL}": "OTA", "[PRD-PORTAL-HOSTNAAM]": "PRD"}}\n'
-                       f"met de echte productie-hostnaam op de tweede plek, en draai opnieuw.")
+                       f"(bron: {OMGEVINGEN_BRON}). Leg de omgevingen één keer vast in config/geo_omgevingen.json "
+                       f"van de teamrepo, of zet bij 'Jouw keuzes' bijvoorbeeld:\n"
+                       f'    OMGEVINGEN = {{"{PORTAL}": "OTA", "[PRD-PORTAL-HOSTNAAM]": "PRD"}}')
 OMGEVING = bekend[PORTAL]
 ANDERE_OMGEVING = sorted(h for h in bekend if h != PORTAL)
 UITVOERMAP = Path.home() / "Documents" / "geo-uitvoer" / "relaties"
 print(f">>> {OMGEVING} | {PORTAL} | account: {_gis.users.me.username} | {'in Pro' if IN_PRO else 'buiten Pro (VS Code)'}")
 print("Andere omgeving (rood):", ", ".join(ANDERE_OMGEVING) or "-", "| focus:", FOCUS or "alles")
+print("Omgevingen uit:", OMGEVINGEN_BRON)
 print("Uitvoermap:", UITVOERMAP, "(buiten git)")
 ```
 

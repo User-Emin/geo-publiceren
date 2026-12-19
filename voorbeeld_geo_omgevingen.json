@@ -1,0 +1,15 @@
+{
+  "_uitleg": "Kopieer naar config/geo_omgevingen.json in de teamrepo en vul de [ ]-plekken in. Beide notebooks (publiceren en relaties) lezen dit zelf; niemand hoeft OMGEVINGEN in de cel in te vullen. Hostnaam = de portal waar Pro op aangemeld is. Een ingevulde regel in de cel gaat voor dit bestand.",
+  "[TEST-PORTAL-HOSTNAAM]": {
+    "OMGEVING": "OTA",
+    "SERVER": "https://[TEST-PORTAL-HOSTNAAM]/[SERVERPAD]",
+    "SERVERMAP": "[SERVERMAP]",
+    "PORTALMAP": "[PORTALMAP]"
+  },
+  "[PRD-PORTAL-HOSTNAAM]": {
+    "OMGEVING": "PRD",
+    "SERVER": "https://[PRD-PORTAL-HOSTNAAM]/[SERVERPAD]",
+    "SERVERMAP": "[SERVERMAP]",
+    "PORTALMAP": "[PORTALMAP]"
+  }
+}
