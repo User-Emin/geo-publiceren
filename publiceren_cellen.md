@@ -533,7 +533,7 @@ Niet aanpassen. Definieert de controles, het pakket maken, uploaden en registrer
 ## Stap 1 – code
 
 ```python
-import arcpy, csv
+import arcpy, csv, json, re
 import xml.dom.minidom as DOM
 from pathlib import Path
 from datetime import datetime
@@ -621,11 +621,55 @@ def pakkettype(sddraft):
     if "esriServiceDefinitionType_New" in t: return "nieuw"
     return "onbekend"
 
+# Esri-analyzercodes (Pro 3.x) met wat je eraan doet
+ANALYSE_HULP = {
+    "00231": "de gegevensbron is niet geregistreerd bij de server. Registreer de database/map als data store "
+             "(beheer/collega), of gebruik data uit een al geregistreerde bron. Het script kopieert bewust geen data.",
+    "00232": "feature access vereist data uit een database die geregistreerd is bij de server. "
+             "Zet FEATURE_ACCESS uit, of gebruik een geregistreerde database.",
+    "00374": "vaste laagnummers staan uit. Het script zet dit zelf aan; komt dit toch terug, zet in Pro "
+             "Kaarteigenschappen > Algemeen > 'Allow assignment of unique numeric IDs' aan en sla op.",
+}
+
+def analyse_uitleg(fout):
+    """Maakt de afgekapte analyzer-JSON leesbaar: per code de melding, het object en wat te doen."""
+    regels = []
+    for blok in re.findall(r"\((\[\{.*?\}\])\)", fout, re.S):
+        try:
+            lijst = json.loads(blok)
+        except ValueError:
+            continue
+        for m in lijst:
+            code = str(m.get("code", "?"))
+            regels.append(f"  {code}: {m.get('message', '')} | object: {m.get('object', '-')}"
+                          + (f"\n         -> {ANALYSE_HULP[code]}" if code in ANALYSE_HULP else ""))
+    return "\n".join(regels) if regels else fout
+
 def maak_pakket(overschrijven, proef=True):
     aprx = arcpy.mp.ArcGISProject(PROJECT_PAD)
     kaarten = [m for m in aprx.listMaps() if m.name == KAART]
     if len(kaarten) != 1:
         raise RuntimeError(f"STOP: verwacht precies één kaart '{KAART}', gevonden: {len(kaarten)}")
+    # Vaste laagnummers (Esri: checkUniqueIDAssignment, analyzerfout 00374): alleen in het geheugen aanzetten,
+    # het .aprx-bestand wordt niet opgeslagen. Webkaarten verwijzen naar laagnummers; vaste nummers voorkomen
+    # dat een overschrijving ze laat verspringen.
+    cim = kaarten[0].getDefinition("V3")
+    if not getattr(cim, "useServiceLayerIDs", False):
+        cim.useServiceLayerIDs = True
+        kaarten[0].setDefinition(cim)
+        bezet = set()   # elke laag/tabel een eigen nummer; bestaande geldige nummers blijven staan
+        for obj in list(kaarten[0].listLayers()) + list(kaarten[0].listTables()):
+            if not hasattr(obj, "getDefinition"):
+                continue
+            o = obj.getDefinition("V3")
+            nr = getattr(o, "serviceLayerID", None)
+            if not isinstance(nr, int) or nr < 0 or nr in bezet:
+                nr = max(bezet) + 1 if bezet else 0
+                o.serviceLayerID = nr
+                obj.setDefinition(o)
+            bezet.add(nr)
+        print("Vaste laagnummers aangezet (alleen voor dit pakket; project niet gewijzigd). "
+              "Blijvend: in Pro Kaarteigenschappen > Algemeen > 'Allow assignment of unique numeric IDs' en opslaan.")
     d = kaarten[0].getWebLayerSharingDraft("FEDERATED_SERVER", "MAP_IMAGE", DIENSTNAAM)
     d.federatedServerUrl = SERVER
     d.copyDataToServer = False
@@ -659,12 +703,8 @@ def maak_pakket(overschrijven, proef=True):
     try:
         arcpy.server.StageService(str(sddraft), str(sd))
     except arcpy.ExecuteError:
-        fout = arcpy.GetMessages(2)
-        if FEATURE_ACCESS and "00232" in fout:
-            raise RuntimeError("STOP: feature access vereist data uit een database die geregistreerd "
-                               "is bij de server. Lokale data kan alleen zonder feature access "
-                               "(of als hosted feature layer). Er is niets geüpload.") from None
-        raise
+        raise RuntimeError("STOP: het pakket is afgekeurd door de Esri-analyse; er is niets geüpload.\n"
+                           + analyse_uitleg(arcpy.GetMessages(2))) from None
     waarschuwingen = arcpy.GetMessages(1)
     if waarschuwingen:
         print("Waarschuwingen bij het maken van het pakket:\n" + waarschuwingen)
