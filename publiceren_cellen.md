@@ -132,6 +132,94 @@ for i in gevonden:
 
 ---
 
+## Hulp: item-eigenschappen – uitleg
+
+```text
+## Hulp – eigenschappen per item tonen (leest alleen)
+Toont per item alles wat telt: titel, type, eigenaar, map, delen, datums, URL, samenvatting, beschrijving, tags, credits, gebruiksvoorwaarden, en van de service zelf de lagen, tabellen, capabilities en coördinatensysteem. Plus wat ervan afhangt (webkaarten, apps). Zoek op ITEM_IDS of op ZOEK in de titel. Er wordt niets gewijzigd.
+```
+
+## Hulp: item-eigenschappen – code
+
+```python
+import re
+from datetime import datetime
+from arcgis.gis import GIS
+
+ITEM_IDS = []          # bijv. ["<item-id>"]; leeg = zoek op ZOEK
+ZOEK = ""              # deel van de titel; leeg + geen ID's = het item uit stap 0 (ITEM_ID)
+ALLE_EIGENAREN = True  # False = alleen eigen items
+MAX = 10
+
+gis = GIS("pro")
+me = gis.users.me
+if me is None:
+    raise RuntimeError("STOP - anoniem: eerst Sign in in ArcGIS Pro")
+mapnamen = {f.get("id"): f.get("title") for f in (me.folders or []) if isinstance(f, dict)}
+
+def _datum(ms):
+    return f"{datetime.fromtimestamp(ms / 1000):%d-%m-%Y %H:%M}" if ms else "-"
+def _kort(t, n=160):
+    t = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", t or "")).strip()
+    return (t[:n] + "...") if len(t) > n else (t or "-")
+def _gedeeld(it):
+    try:
+        sw = it.shared_with
+        groepen = [getattr(g, "title", str(g)) for g in sw.get("groups", [])]
+        return ("iedereen" if sw.get("everyone") else "organisatie" if sw.get("org") else "privé") + \
+               (f" + groepen: {', '.join(groepen)}" if groepen else "")
+    except Exception:
+        return getattr(it, "access", "?")
+
+if ITEM_IDS:
+    items = [i for i in (gis.content.get(x) for x in ITEM_IDS) if i is not None]
+elif ZOEK:
+    q = f'title:"{ZOEK}"' + ("" if ALLE_EIGENAREN else f" AND owner:{me.username}")
+    items = gis.content.search(query=q, max_items=MAX)
+elif globals().get("ITEM_ID"):
+    items = [gis.content.get(ITEM_ID)]
+else:
+    raise RuntimeError("STOP - vul ITEM_IDS of ZOEK in (of draai eerst stap 0 bij een bestaand item)")
+print(f"{len(items)} item(s)\n")
+
+for it in items[:MAX]:
+    print("=" * 70)
+    print(f"{it.title}  |  {it.type}  |  ID {it.id}")
+    map_ = mapnamen.get(getattr(it, "ownerFolder", None), "(hoofdmap)") if it.owner == me.username else "-"
+    print(f"  Eigenaar  : {it.owner}  | portalmap: {map_}  | gedeeld: {_gedeeld(it)}")
+    print(f"  Datums    : gemaakt {_datum(it.created)}  | gewijzigd {_datum(it.modified)}")
+    print(f"  URL       : {getattr(it, 'url', None) or '-'}")
+    print(f"  Samenvat. : {_kort(it.snippet)}")
+    print(f"  Beschr.   : {_kort(it.description)}")
+    print(f"  Tags      : {', '.join(it.tags or []) or '-'}")
+    print(f"  Credits   : {_kort(it.accessInformation, 80)}")
+    print(f"  Voorwaarden: {_kort(it.licenseInfo, 80)}")
+    print(f"  Beveiligd tegen verwijderen: {getattr(it, 'protected', '?')}")
+    url = getattr(it, "url", "") or ""
+    if url.rstrip("/").endswith(("MapServer", "FeatureServer")):
+        try:
+            s = gis._con.get(url, {"f": "json"})
+            lagen = [f"{l['id']}:{l['name']}" for l in s.get("layers", [])]
+            tabellen = [f"{t['id']}:{t['name']}" for t in s.get("tables", [])]
+            sr = (s.get("spatialReference") or {})
+            print(f"  Service   : {'/'.join(url.rstrip('/').split('/')[-3:-1])} | capabilities: {s.get('capabilities', '-')}"
+                  f" | max. records: {s.get('maxRecordCount', '-')} | EPSG {sr.get('latestWkid', sr.get('wkid', '-'))}")
+            print(f"  Lagen     : {', '.join(lagen) or '-'}")
+            print(f"  Tabellen  : {', '.join(tabellen) or '-'}")
+        except Exception as fout:
+            print(f"  Service   : niet op te vragen ({type(fout).__name__})")
+    try:
+        afh = it.dependent_to()
+        lijst = afh.get("list", []) if isinstance(afh, dict) else afh
+        namen = [f"{getattr(x, 'title', x)} ({getattr(x, 'type', '?')})" for x in lijst][:10]
+        print(f"  Gebruikt in: {', '.join(namen) if namen else 'niets gevonden'}")
+    except Exception:
+        print("  Gebruikt in: niet op te vragen")
+print("=" * 70)
+```
+
+---
+
 ## Stap 0 – uitleg
 
 ```text
